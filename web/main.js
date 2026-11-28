@@ -281,8 +281,14 @@ async function loadCatalogue(append = false) {
     const p = new URLSearchParams({ offset: String(catOffset) });
     if (catQuery.q) p.set('q', catQuery.q);
     if (catQuery.tag) p.set('tag', catQuery.tag);
-    const res = await fetch(`/jamendo/search?${p}`);
-    const data = await res.json();
+    // Jamendo sometimes returns an empty list for a moment; wait and ask again.
+    let res, data;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      if (attempt) await new Promise((r) => setTimeout(r, 1200 * attempt));
+      res = await fetch(`/jamendo/search?${p}`, attempt ? { cache: 'no-store' } : undefined);
+      data = await res.json();
+      if (!res.ok || data.tracks.length || append || catQuery.q) break;
+    }
     if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
     for (const t of data.tracks) catList.append(trackItem(t));
     catOffset += 40;
