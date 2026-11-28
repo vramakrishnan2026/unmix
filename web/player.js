@@ -45,7 +45,7 @@ export class Player {
 
   position() {
     if (!this.playing) return this.offset;
-    const elapsed = this.ctx.currentTime - this.startedAt;
+    const elapsed = Math.max(0, this.ctx.currentTime - this.startedAt);
     if (this.looping) {
       const { a, b } = this.loop;
       return a + ((this.offset - a + elapsed) % (b - a));

@@ -272,7 +272,7 @@ function attachScrub(el) {
   };
   el.addEventListener('pointerdown', (e) => {
     if (!player?.duration) return;
-    el.setPointerCapture(e.pointerId);
+    try { el.setPointerCapture(e.pointerId); } catch { /* not a real pointer */ }
     start = { x: e.clientX, t: timeAt(e), dragging: false };
   });
   el.addEventListener('pointermove', (e) => {
