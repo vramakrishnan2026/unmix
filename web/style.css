@@ -24,7 +24,9 @@ h1 { margin: 0; font-weight: 900; font-stretch: 112%; letter-spacing: -0.01em; l
 
 .top, main, .credit { width: 100%; max-width: 1240px; margin: 0 auto; padding-left: 20px; padding-right: 20px; }
 .top { display: flex; justify-content: space-between; align-items: baseline; padding-top: 18px; }
-.wordmark { font-weight: 900; font-stretch: 125%; font-size: 26px; letter-spacing: -0.02em; }
+.wordmark { font-weight: 900; font-stretch: 125%; font-size: 28px; letter-spacing: -0.02em; line-height: 1; }
+.wm-i { height: 0.75em; width: calc(0.75em * 30 / 56); margin: 0 0.02em; overflow: visible; vertical-align: baseline; }
+.wm-i * { mix-blend-mode: multiply; opacity: 0.9; }
 .link { background: none; border: 0; padding: 8px 0; font-size: 15px; font-weight: 600; color: var(--focus); }
 main { flex: 1; padding-bottom: 24px; }
 .credit { padding-bottom: 20px; }
