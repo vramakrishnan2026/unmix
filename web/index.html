@@ -3,40 +3,94 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Unmix</title>
+<title>Unmix – take your part out of any song</title>
+<meta name="description" content="Split a song into drums, bass, vocals, guitar, piano and the rest, then lift out your part and play along. Runs in your browser.">
+<meta name="theme-color" content="#F2F1EC">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" crossorigin href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap">
 <link rel="stylesheet" href="./style.css">
 </head>
 <body>
+<header class="top">
+  <span class="wordmark">Unmix</span>
+  <button id="newSong" class="link" hidden>New song</button>
+</header>
+
 <main>
-  <h1>Unmix</h1>
-  <p class="sub">Split a song into drums, bass, vocals, guitar, piano and other — then mute your part and play along. Everything runs in your browser; the song never leaves your device.</p>
-
-  <section class="card">
-    <label class="file">
-      <input id="file" type="file" accept="audio/*">
-      <span id="fileLabel">Choose a song (MP3, WAV, M4A, FLAC…)</span>
-    </label>
-    <label class="check"><input id="quick" type="checkbox" checked> Quick test: first 30 seconds only</label>
-    <button id="go" disabled>Split song</button>
-    <div id="progressWrap" hidden>
-      <progress id="bar" value="0" max="1"></progress>
-      <div id="status" class="status"></div>
+  <!-- 1. Choose a song -->
+  <section id="viewPick" class="view pick">
+    <div class="pick-hero" aria-hidden="true">
+        <svg viewBox="0 0 350 140" preserveAspectRatio="none" style="transform: translate(0px, 0px)"><path d="M4.4 47.1v45.8M13.1 34.0v72.0M21.9 28.1v83.8M30.6 26.2v87.6M39.4 36.8v66.5M48.1 40.4v59.2M56.9 59.4v21.2M65.6 60.3v19.3M74.4 45.7v48.6M83.1 36.4v67.3M91.9 16.6v106.7M100.6 37.0v66.1M109.4 25.9v88.3M118.1 40.6v58.8M126.9 46.1v47.9M135.6 55.0v30.0M144.4 56.2v27.5M153.1 49.9v40.2M161.9 47.8v44.3M170.6 35.3v69.4M179.4 39.7v60.6M188.1 53.6v32.9M196.9 50.6v38.8M205.6 56.2v27.5M214.4 34.4v71.2M223.1 38.9v62.2M231.9 40.4v59.2M240.6 13.5v113.0M249.4 43.1v53.7M258.1 52.7v34.7M266.9 55.6v28.8M275.6 50.4v39.2M284.4 52.4v35.1M293.1 34.9v70.2M301.9 38.6v62.9M310.6 32.7v74.6M319.4 46.1v47.8M328.1 39.0v62.0M336.9 50.3v39.4M345.6 28.6v82.8" stroke="#0078BF"></path></svg>
+        <svg viewBox="0 0 350 140" preserveAspectRatio="none" style="transform: translate(6px, 4px)"><path d="M4.4 49.4v41.3M13.1 40.5v59.0M21.9 26.3v87.5M30.6 34.0v72.0M39.4 15.6v108.9M48.1 26.9v86.1M56.9 46.5v47.0M65.6 57.7v24.6M74.4 45.8v48.4M83.1 46.6v46.9M91.9 48.0v44.0M100.6 35.0v70.0M109.4 36.9v66.3M118.1 56.7v26.7M126.9 52.6v34.7M135.6 47.4v45.1M144.4 38.7v62.5M153.1 32.8v74.4M161.9 15.7v108.6M170.6 27.8v84.4M179.4 32.0v76.1M188.1 46.8v46.3M196.9 62.6v14.8M205.6 49.7v40.7M214.4 40.0v59.9M223.1 34.3v71.4M231.9 37.4v65.1M240.6 49.4v41.2M249.4 52.1v35.8M258.1 55.1v29.9M266.9 43.7v52.6M275.6 42.0v55.9M284.4 32.8v74.3M293.1 14.2v111.5M301.9 37.6v64.9M310.6 40.2v59.7M319.4 52.0v35.9M328.1 63.3v13.4M336.9 55.5v29.1M345.6 42.3v55.4" stroke="#765BA7"></path></svg>
+        <svg viewBox="0 0 350 140" preserveAspectRatio="none" style="transform: translate(-6px, -3px)"><path d="M4.4 35.0v69.9M13.1 52.2v35.6M21.9 37.4v65.1M30.6 51.0v38.0M39.4 38.7v62.6M48.1 58.3v23.5M56.9 55.2v29.5M65.6 44.1v51.7M74.4 24.4v91.2M83.1 7.4v125.2M91.9 31.4v77.1M100.6 32.3v75.4M109.4 32.9v74.2M118.1 54.1v31.7M126.9 60.0v20.0M135.6 55.3v29.4M144.4 40.9v58.3M153.1 35.9v68.1M161.9 34.0v72.0M170.6 46.3v47.4M179.4 34.9v70.2M188.1 51.7v36.6M196.9 52.4v35.2M205.6 36.1v67.7M214.4 29.7v80.6M223.1 40.3v59.4M231.9 30.4v79.2M240.6 44.9v50.1M249.4 51.4v37.3M258.1 58.6v22.8M266.9 53.4v33.3M275.6 48.8v42.4M284.4 30.6v78.9M293.1 18.7v102.7M301.9 31.0v78.0M310.6 23.4v93.2M319.4 54.6v30.8M328.1 56.9v26.3M336.9 48.0v44.0M345.6 23.2v93.6" stroke="#FF48B0"></path></svg>
+        <svg viewBox="0 0 350 140" preserveAspectRatio="none" style="transform: translate(8px, -5px)"><path d="M4.4 21.4v97.3M13.1 17.4v105.1M21.9 12.4v115.2M30.6 15.0v110.0M39.4 45.0v50.1M48.1 50.9v38.2M56.9 51.5v37.0M65.6 44.3v51.4M74.4 44.8v50.3M83.1 50.0v39.9M91.9 43.3v53.4M100.6 30.9v78.2M109.4 53.0v34.0M118.1 56.6v26.9M126.9 37.2v65.6M135.6 34.4v71.3M144.4 35.5v69.0M153.1 31.9v76.1M161.9 20.8v98.3M170.6 46.2v47.6M179.4 54.5v31.0M188.1 59.9v20.1M196.9 50.0v40.1M205.6 46.5v47.0M214.4 48.8v42.3M223.1 31.4v77.2M231.9 45.6v48.8M240.6 47.4v45.1M249.4 53.4v33.2M258.1 46.3v47.5M266.9 43.6v52.9M275.6 27.8v84.4M284.4 43.2v53.6M293.1 48.2v43.7M301.9 54.8v30.3M310.6 50.7v38.6M319.4 57.6v24.9M328.1 57.4v25.3M336.9 48.3v43.4M345.6 46.2v47.5" stroke="#00A95C"></path></svg>
+        <svg viewBox="0 0 350 140" preserveAspectRatio="none" style="transform: translate(-4px, 6px)"><path d="M4.4 47.6v44.8M13.1 34.7v70.7M21.9 35.0v70.1M30.6 49.0v42.0M39.4 41.6v56.7M48.1 55.6v28.8M56.9 52.6v34.8M65.6 17.7v104.6M74.4 32.9v74.1M83.1 32.0v76.1M91.9 35.0v70.0M100.6 42.1v55.9M109.4 59.2v21.5M118.1 57.7v24.5M126.9 48.1v43.9M135.6 45.5v49.1M144.4 32.1v75.7M153.1 30.9v78.1M161.9 25.1v89.8M170.6 47.1v45.9M179.4 53.0v34.0M188.1 47.2v45.6M196.9 46.3v47.4M205.6 17.7v104.6M214.4 29.4v81.1M223.1 48.7v42.7M231.9 45.6v48.9M240.6 55.6v28.9M249.4 63.7v12.6M258.1 57.1v25.8M266.9 42.8v54.3M275.6 44.4v51.2M284.4 23.8v92.4M293.1 25.9v88.1M301.9 44.3v51.3M310.6 40.6v58.8M319.4 58.9v22.3M328.1 50.8v38.4M336.9 33.7v72.5M345.6 47.2v45.6" stroke="#FF6C2F"></path></svg>
+        <svg viewBox="0 0 350 140" preserveAspectRatio="none" style="transform: translate(4px, 8px)"><path d="M4.4 22.1v95.7M13.1 32.4v75.2M21.9 46.5v47.0M30.6 42.0v55.9M39.4 59.4v21.3M48.1 59.9v20.1M56.9 52.7v34.5M65.6 42.4v55.2M74.4 27.8v84.3M83.1 36.4v67.3M91.9 23.0v94.0M100.6 31.8v76.5M109.4 56.8v26.4M118.1 52.5v35.0M126.9 43.2v53.5M135.6 19.7v100.6M144.4 29.8v80.5M153.1 29.8v80.4M161.9 39.9v60.2M170.6 54.2v31.5M179.4 60.2v19.6M188.1 57.5v25.0M196.9 51.6v36.7M205.6 23.1v93.8M214.4 21.0v98.1M223.1 19.5v100.9M231.9 34.7v70.7M240.6 46.8v46.4M249.4 48.3v43.5M258.1 33.9v72.1M266.9 48.3v43.3M275.6 40.6v58.9M284.4 47.5v45.0M293.1 42.1v55.8M301.9 47.4v45.2M310.6 61.1v17.9M319.4 56.2v27.6M328.1 43.3v53.3M336.9 32.5v74.9M345.6 12.1v115.8" stroke="#E8C400"></path></svg>
+    </div>
+    <div class="pick-copy">
+      <h1>Take your part out of any song</h1>
+      <p class="lede">Unmix splits a song into drums, bass, vocals, guitar, piano and the rest. Lift out the one you play, and play it yourself with the band.</p>
+      <label class="btn btn-primary btn-big">
+        <input id="file" type="file" accept="audio/*" class="visually-hidden">
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M7 15V4l10-2v11M7 15a3 3 0 1 1-3-3 3 3 0 0 1 3 3zM17 13a3 3 0 1 1-3-3 3 3 0 0 1 3 3z"/></svg>
+        Choose a song
+      </label>
+      <label class="check"><input id="quick" type="checkbox" checked> Quick try: first 30 seconds only</label>
+      <p class="fine">MP3, WAV, M4A or FLAC. The song is split on this device and never uploaded. The first time, Unmix downloads its 53 MB model once.</p>
     </div>
   </section>
 
-  <section id="mixer" class="card" hidden>
+  <!-- 2. Splitting -->
+  <section id="viewSplit" class="view split" hidden>
+    <h1 id="splitTitle">Splitting</h1>
+    <p id="splitStatus" class="lede" aria-live="polite">Getting ready…</p>
+    <div id="splitBar" class="inkbar" role="progressbar" aria-label="Progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div>
+    <p id="splitNote" class="fine" hidden></p>
+    <div class="actions">
+      <button id="cancel" class="btn btn-outline">Cancel</button>
+      <button id="retry" class="btn btn-primary" hidden>Try again</button>
+    </div>
+  </section>
+
+  <!-- 3. Mixer -->
+  <section id="viewMix" class="view mix" hidden>
+    <div id="overview" class="overview scrub" aria-hidden="true">
+      <canvas></canvas>
+      <div class="loopband" hidden></div>
+      <div class="playhead"></div>
+    </div>
+    <div class="times" aria-hidden="true"><span id="tNow">0:00</span><span id="tLoop"></span><span id="tEnd">0:00</span></div>
+
     <div class="transport">
-      <button id="play">▶ Play</button>
-      <button id="stop">■ Stop</button>
-      <input id="seek" type="range" min="0" max="1" step="0.01" value="0">
-      <span id="time">0:00 / 0:00</span>
+      <button id="play" class="round" aria-label="Play">
+        <svg class="i-play" width="18" height="20" viewBox="0 0 18 20" aria-hidden="true"><path d="M2 1l15 9-15 9z" fill="currentColor"/></svg>
+        <svg class="i-pause" width="16" height="18" viewBox="0 0 16 18" aria-hidden="true"><rect x="1" width="5" height="18" fill="currentColor"/><rect x="10" width="5" height="18" fill="currentColor"/></svg>
+      </button>
+      <div class="song">
+        <h1 id="songName">Song</h1>
+        <p id="summary"></p>
+      </div>
+      <div class="transport-actions">
+        <button id="loop" class="btn btn-outline btn-loop" aria-pressed="false" disabled>
+          <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 8a5 5 0 0 1 5-4h5l-2-2M14 4l-2 2M16 12a5 5 0 0 1-5 4H6l2 2M6 16l2-2"/></svg>
+          <span id="loopLabel">Loop</span>
+        </button>
+        <button id="download" class="btn btn-outline desk-only">Download backing track</button>
+      </div>
     </div>
-    <div id="stems"></div>
-    <p id="stats" class="note"></p>
-  </section>
 
-  <p class="note">Separation model: HTDemucs 6-stem (Meta), run with the <a href="https://github.com/Ryan5453/unblend" target="_blank" rel="noopener">unblend</a> library (MIT). First use downloads the model once (~53 MB); after that it loads from your browser.</p>
+    <div id="layers" class="layers"></div>
+
+    <footer class="mix-foot">
+      <button id="downloadMobile" class="btn btn-outline btn-wide mobile-only">Download backing track</button>
+      <p class="fine" id="hint">Drag across the waveform to set a loop. Tap a layer’s name for its volume.</p>
+      <p class="fine" id="stats"></p>
+    </footer>
+  </section>
 </main>
+
+<footer class="credit fine">Separation model: HTDemucs 6-stem (Meta), run with the <a href="https://github.com/Ryan5453/unblend" target="_blank" rel="noopener">unblend</a> library (MIT).</footer>
 <script type="module" src="./main.js"></script>
 </body>
 </html>

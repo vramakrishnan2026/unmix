@@ -1,0 +1,75 @@
+// Audio helpers: decoding, stem buffers, waveform peaks, WAV export.
+import { SAMPLE_RATE } from 'unblend';
+
+export { SAMPLE_RATE };
+
+/** Decode a file at 44.1 kHz (what the model needs), optionally only the first `maxSeconds`. */
+export async function decodeFile(file, maxSeconds = 0) {
+  const ctx = new AudioContext({ sampleRate: SAMPLE_RATE });
+  let buf;
+  try { buf = await ctx.decodeAudioData(await file.arrayBuffer()); }
+  catch { throw new Error('This file couldn’t be read as audio. Try an MP3, WAV, M4A or FLAC file.'); }
+  finally { await ctx.close(); }
+  if (!maxSeconds || buf.duration <= maxSeconds) return buf;
+  const len = Math.round(maxSeconds * SAMPLE_RATE);
+  const cut = new AudioBuffer({ numberOfChannels: buf.numberOfChannels, length: len, sampleRate: SAMPLE_RATE });
+  for (let c = 0; c < buf.numberOfChannels; c++) cut.copyToChannel(buf.getChannelData(c).subarray(0, len), c);
+  return cut;
+}
+
+/** Interleaved [L0, R0, L1, R1, …] → stereo AudioBuffer. */
+export function toAudioBuffer(interleaved) {
+  const frames = interleaved.length / 2;
+  const out = new AudioBuffer({ numberOfChannels: 2, length: frames, sampleRate: SAMPLE_RATE });
+  const L = out.getChannelData(0), R = out.getChannelData(1);
+  for (let i = 0, j = 0; i < frames; i++, j += 2) { L[i] = interleaved[j]; R[i] = interleaved[j + 1]; }
+  return out;
+}
+
+/** Peak level per bucket (0..1), from both channels. */
+export function computePeaks(buffer, buckets = 1600) {
+  const L = buffer.getChannelData(0), R = buffer.getChannelData(1);
+  const per = Math.max(1, Math.floor(L.length / buckets));
+  const peaks = new Float32Array(buckets);
+  for (let b = 0; b < buckets; b++) {
+    let m = 0;
+    const end = Math.min(L.length, (b + 1) * per);
+    for (let i = b * per; i < end; i += 4) {
+      const v = Math.max(Math.abs(L[i]), Math.abs(R[i]));
+      if (v > m) m = v;
+    }
+    peaks[b] = m;
+  }
+  return peaks;
+}
+
+/** Mix the given tracks ({ buffer, gain }) offline and return a 16-bit WAV Blob. */
+export async function renderMixToWav(tracks, length) {
+  const ctx = new OfflineAudioContext(2, length, SAMPLE_RATE);
+  for (const t of tracks) {
+    const src = ctx.createBufferSource();
+    src.buffer = t.buffer;
+    const g = ctx.createGain();
+    g.gain.value = t.gain;
+    src.connect(g).connect(ctx.destination);
+    src.start();
+  }
+  const out = await ctx.startRendering();
+  return encodeWav(out);
+}
+
+function encodeWav(buffer) {
+  const L = buffer.getChannelData(0), R = buffer.getChannelData(1), n = buffer.length;
+  const view = new DataView(new ArrayBuffer(44 + n * 4));
+  const str = (o, s) => { for (let i = 0; i < s.length; i++) view.setUint8(o + i, s.charCodeAt(i)); };
+  str(0, 'RIFF'); view.setUint32(4, 36 + n * 4, true); str(8, 'WAVE');
+  str(12, 'fmt '); view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 2, true);
+  view.setUint32(24, buffer.sampleRate, true); view.setUint32(28, buffer.sampleRate * 4, true);
+  view.setUint16(32, 4, true); view.setUint16(34, 16, true);
+  str(36, 'data'); view.setUint32(40, n * 4, true);
+  for (let i = 0, o = 44; i < n; i++, o += 4) {
+    view.setInt16(o, Math.max(-1, Math.min(1, L[i])) * 0x7fff, true);
+    view.setInt16(o + 2, Math.max(-1, Math.min(1, R[i])) * 0x7fff, true);
+  }
+  return new Blob([view], { type: 'audio/wav' });
+}
