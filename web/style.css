@@ -89,6 +89,8 @@ main { flex: 1; padding-bottom: 24px; }
 .btn-loop[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
 .btn-loop #loopLabel { display: none; }
 .btn-loop { width: 44px; padding: 0; }
+.btn-clear { width: 44px; padding: 0; }
+.btn-clear .clear-label { display: none; }
 
 .layers { display: flex; flex-direction: column; gap: 6px; }
 .layer { border-radius: 10px; background: var(--tint); border: 2px solid transparent; padding: 0 8px 0 10px; }
@@ -126,6 +128,8 @@ main { flex: 1; padding-bottom: 24px; }
   .song p { font-size: 15px; margin-top: 6px; }
   .btn-loop { width: auto; padding: 0 18px; }
   .btn-loop #loopLabel { display: inline; }
+  .btn-clear { width: auto; padding: 0 16px; }
+  .btn-clear .clear-label { display: inline; }
   .desk-only { display: inline-flex; }
   .mobile-only { display: none; }
 

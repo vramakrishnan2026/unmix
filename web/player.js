@@ -116,6 +116,12 @@ export class Player {
     this.restart(this.loop.a);
   }
 
+  clearLoop() {
+    this.loop = null;
+    this.loopOn = false;
+    this.restart();
+  }
+
   toggleLoop() {
     if (!this.loop) return;
     this.loopOn = !this.loopOn;

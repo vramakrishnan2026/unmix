@@ -22,7 +22,7 @@ const splitTitle = $('splitTitle'), splitStatus = $('splitStatus'), splitBar = $
 const cancelBtn = $('cancel'), retryBtn = $('retry'), newSongBtn = $('newSong');
 const overview = $('overview'), tNow = $('tNow'), tLoop = $('tLoop'), tEnd = $('tEnd');
 const playBtn = $('play'), songName = $('songName'), summary = $('summary');
-const loopBtn = $('loop'), loopLabel = $('loopLabel');
+const loopBtn = $('loop'), loopLabel = $('loopLabel'), loopClear = $('loopClear');
 const layersEl = $('layers'), statsEl = $('stats');
 const downloadBtns = [$('download'), $('downloadMobile')];
 const libraryEl = $('library'), libList = $('libList'), savedNote = $('savedNote');
@@ -502,7 +502,12 @@ function attachScrub(el) {
     const s = start;
     start = null;
     if (s.dragging && dragLoop && dragLoop.b - dragLoop.a >= 0.5) player.setLoop(dragLoop.a, dragLoop.b);
-    else if (!s.dragging) player.seek(timeAt(e));
+    else if (!s.dragging) {
+      // Two quick taps clear the loop; a single tap jumps there.
+      const now = performance.now();
+      if (player.loop && now - lastTap < 350) { player.clearLoop(); lastTap = 0; }
+      else { player.seek(timeAt(e)); lastTap = now; }
+    }
     dragLoop = null;
     updateOverlays();
   };
@@ -511,6 +516,7 @@ function attachScrub(el) {
 }
 attachScrub(overview);
 let dragLoop = null;
+let lastTap = 0;
 
 function updateOverlays() {
   if (!player) return;
@@ -545,6 +551,7 @@ function updateMixer() {
   loopBtn.setAttribute('aria-label', player.loop ? (player.looping ? `Stop looping ${loopText}` : `Loop ${loopText}`) : 'Loop (drag across the waveform to choose a section)');
   loopLabel.textContent = player.looping ? `Looping ${loopText}` : player.loop ? `Loop ${loopText}` : 'Loop';
   tLoop.textContent = player.looping ? `Looping ${loopText}` : '';
+  loopClear.hidden = !player.loop;
 
   for (const r of rows) {
     const l = player.find(r.ink.name);
@@ -569,7 +576,9 @@ function tick() {
 
 playBtn.addEventListener('click', () => player?.toggle());
 loopBtn.addEventListener('click', () => player?.toggleLoop());
+loopClear.addEventListener('click', () => player?.clearLoop());
 document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !views.mix.hidden && player?.loop) { player.clearLoop(); return; }
   if (e.code !== 'Space' || views.mix.hidden) return;
   if (e.target.closest('input, button, select, textarea, label')) return;
   e.preventDefault();

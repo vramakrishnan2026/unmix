@@ -42,9 +42,15 @@ async function jamendo(url, env) {
     if (q) { p.set('search', q); p.set('boost', 'popularity_month'); }
     else if (tag) { p.set('tags', tag); p.set('order', 'popularity_month'); }
     else p.set('order', 'popularity_month');
-    const res = await fetch(JAMENDO_API + '?' + p);
-    if (!res.ok) return json({ error: `Jamendo is not answering (HTTP ${res.status}).` }, 502);
-    const data = await res.json();
+    // Jamendo now and then answers "success" with no results; ask again (up to 3 tries).
+    let data = null;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const res = await fetch(JAMENDO_API + '?' + p);
+      if (!res.ok) return json({ error: `Jamendo is not answering (HTTP ${res.status}).` }, 502);
+      data = await res.json();
+      if (data.headers?.status !== 'success' || (data.results || []).length > 0 || offset > 0) break;
+      await new Promise((r) => setTimeout(r, 250 * (attempt + 1)));
+    }
     if (data.headers && data.headers.status !== 'success') {
       return json({ error: `Jamendo said: ${data.headers.error_message || data.headers.status} (code ${data.headers.code})` }, 502);
     }
@@ -53,7 +59,7 @@ async function jamendo(url, env) {
       image: t.image ? `/jamendo/img?u=${encodeURIComponent(t.image)}` : '',
       license: licenseLabel(t.license_ccurl), licenseUrl: t.license_ccurl, page: t.shareurl,
     }));
-    return json({ tracks, more: (data.results || []).length === 40, found: (data.results || []).length, jamendo: data.headers });
+    return json({ tracks, more: (data.results || []).length === 40 });
   }
 
   const audio = url.pathname.match(/^\/jamendo\/audio\/(\d+)$/);
