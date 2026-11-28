@@ -40,3 +40,18 @@ Chords are suggestions: tap one to change it, remove it or go back to the AI's
 chord, or add one at the playhead. They are saved with the song. Downloading
 the backing track puts each chord in the WAV as a cue marker (cue + LIST/adtl
 labl chunks) and also saves a plain-text chord sheet.
+
+## Stats page (/admin)
+
+The app sends small anonymous reports to `POST /api/event` (src/stats.js):
+visits, splits (quality, graphics chip or CPU, time taken), chords, downloads,
+Jamendo searches, errors, and how much each browser keeps in Your songs. No
+names, songs, file names or IP addresses; a random id per browser counts
+visitors, and the country comes from Cloudflare. The Worker also counts its own
+requests per day to watch the free plan's 100,000-a-day limit. Rows older than
+180 days are deleted.
+
+Everything goes into a D1 database bound as `DB`. Tables are created on first
+use. `/admin` signs in with GitHub (an OAuth app) and lets in only
+`ADMIN_GITHUB`. Needs: `GITHUB_CLIENT_ID` (var) and `GITHUB_CLIENT_SECRET`
+(Worker secret). OAuth app callback: `https://play.unmix.workers.dev/admin/callback`.

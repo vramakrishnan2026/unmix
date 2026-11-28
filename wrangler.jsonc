@@ -7,8 +7,12 @@
   "compatibility_date": "2026-11-01",
   // Jamendo app "Unmix" (non-commercial, read only). The Client ID is public;
   // the client secret is not needed and must not be stored here.
+  // ADMIN_GITHUB: the only GitHub account allowed into /admin (the stats page).
+  // GITHUB_CLIENT_ID is public; GITHUB_CLIENT_SECRET is a Worker secret, set in
+  // the Cloudflare dashboard, never here.
   "vars": {
-    "JAMENDO_CLIENT_ID": "17c75534"
+    "JAMENDO_CLIENT_ID": "17c75534",
+    "ADMIN_GITHUB": "vramakrishnan2026"
   },
   "assets": {
     "directory": "./dist",

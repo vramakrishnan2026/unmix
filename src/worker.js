@@ -87,9 +87,32 @@ async function jamendo(url, env) {
   return new Response('Not found', { status: 404 });
 }
 
+import { admin, recordEvent, countRequest } from './stats.js';
+
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    const res = await route(request, env, ctx, url);
+    // Count Worker requests per day, to watch the free plan's daily limit.
+    const p = url.pathname;
+    const name = p.startsWith('/hf/') ? `hf:${p.slice(4)}`
+      : p.startsWith('/jamendo/audio/') ? 'jamendo:audio'
+      : p.startsWith('/jamendo/') ? `jamendo:${p.split('/')[2] || ''}`
+      : p === '/api/event' ? 'event'
+      : p.startsWith('/admin') ? 'admin' : 'other';
+    const sent = /^(hf|jamendo:audio)/.test(name) ? Number(res.headers.get('content-length')) || 0 : 0;
+    ctx.waitUntil(countRequest(env, name.slice(0, 60), sent));
+    return res;
+  },
+};
+
+async function route(request, env, ctx, url) {
+  {
+    if (url.pathname === '/api/event') {
+      if (request.method !== 'POST') return new Response('Method not allowed', { status: 405 });
+      return recordEvent(request, env, ctx);
+    }
+    if (url.pathname === '/admin' || url.pathname.startsWith('/admin/')) return admin(request, env, url);
 
     if (url.pathname.startsWith('/jamendo/')) {
       if (request.method !== 'GET') return new Response('Method not allowed', { status: 405 });
@@ -121,5 +144,5 @@ export default {
     }
 
     return env.ASSETS.fetch(request);
-  },
-};
+  }
+}

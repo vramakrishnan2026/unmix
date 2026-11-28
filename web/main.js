@@ -3,6 +3,7 @@ import { saveSong, listSongs, getSong, deleteSong, toInt16, toFloat32, saveChord
 import { suggestChords, tidyChordName, chordSheet, NO_CHORD } from './chords.js';
 import { decodeFile, toAudioBuffer, computePeaks, renderMixToWav, SAMPLE_RATE } from './audio.js';
 import { Player } from './player.js';
+import { track, reportStorage } from './telemetry.js';
 
 // One ink per layer, in the order they're shown.
 const INKS = [
@@ -86,7 +87,7 @@ async function loadSong(getFile, name, credit) {
     const file = await getFile();
     setStatus('Reading the song…');
     const audio = await decodeFile(file, quickBox.checked ? QUICK_SECONDS : 0);
-    current = { id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, name, credit, audio, quick: quickBox.checked, quality: 'standard', done: false };
+    current = { id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, name, credit, audio, quick: quickBox.checked, quality: 'standard', done: false, source: credit ? 'jamendo' : 'file' };
     startSplit('standard');
   } catch (err) {
     setStatus(err?.message || String(err), true);
@@ -117,6 +118,7 @@ async function startSplit(quality) {
   setBar(0);
   abort = new AbortController();
   const { signal } = abort;
+  track('split_start', { quality, source: current.source || 'saved', quick: !!current.quick, audioSec: current.audio.duration });
 
   try {
     const t0 = performance.now();
@@ -133,6 +135,7 @@ async function startSplit(quality) {
       ({ result, backend } = await runSeparation(quality, current.audio, signal));
     }
     const secs = ((performance.now() - t0) / 1000).toFixed(1);
+    track('split_done', { quality, backend, audioSec: current.audio.duration, tookSec: +secs, quick: !!current.quick });
     abort = null;
     current.quality = quality;
     current.done = true;
@@ -142,9 +145,10 @@ async function startSplit(quality) {
   } catch (err) {
     abort = null;
     await dropSeparator(); // a cancelled or failed run leaves the separator unusable
-    if (signal.aborted) { show(current.done ? 'mix' : 'pick'); return; }
+    if (signal.aborted) { track('split_cancel', { quality }); show(current.done ? 'mix' : 'pick'); return; }
     console.error(err);
     let msg = err?.message || String(err);
+    track('split_fail', { quality, reason: msg.slice(0, 160) });
     if (QUALITY[quality].gpuOnly && /webgpu|memory|allocat|device/i.test(msg)) {
       msg = 'This graphics chip ran out of room for the high-quality model. Your earlier split is still there; try “Split more carefully” instead, or use a more powerful computer.';
     }
@@ -257,6 +261,7 @@ async function refreshLibrary() {
     libList.append(li);
   }
   libraryEl.hidden = views.pick.hidden || !songs.length;
+  reportStorage(songs);
 }
 
 async function openSaved(id) {
@@ -268,6 +273,7 @@ async function openSaved(id) {
   const stems = Object.fromEntries(Object.entries(s.stems).map(([k, v]) => [k, toFloat32(v)]));
   openMixer(stems);
   statsEl.textContent = `Opened from Your songs. Split ${fmtDate(s.updated)}.`;
+  track('open_saved', { quality: s.quality });
   savedNote.hidden = true;
 }
 
@@ -329,6 +335,7 @@ function trackItem(t) {
 catForm.addEventListener('submit', (e) => {
   e.preventDefault();
   catQuery = { q: catQ.value.trim(), tag: '' };
+  if (catQuery.q) track('jamendo_search');
   catTags.querySelectorAll('.chip').forEach((c) => c.setAttribute('aria-pressed', 'false'));
   loadCatalogue();
 });
@@ -611,6 +618,7 @@ for (const btn of downloadBtns) {
       const chords = current.chords || [];
       const blob = await renderMixToWav(tracks, player.layers[0].buffer.length, chords.map((c) => ({ t: c.t, label: c.name })));
       const out = player.layers.filter((l) => l.lifted).map((l) => l.name);
+      track('download', { chords: chords.length > 0, lifted: out.join(','), quality: current.quality });
       saveBlob(blob, `${current.name} – ${out.length ? `without ${out.join(' and ')}` : 'mix'}.wav`);
       if (chords.length) {
         setTimeout(downloadSheet, 400);
@@ -661,6 +669,7 @@ async function findChords() {
   const { signal } = chordAbort;
   chFind.disabled = true;
   chStatus.textContent = 'Listening for chords…';
+  const t0 = performance.now();
   try {
     const list = await suggestChords(player.layers, {
       signal,
@@ -669,10 +678,12 @@ async function findChords() {
     if (current !== song) return;
     song.chords = list;
     persistChords();
+    track('chords_done', { count: list.length, tookSec: Math.round((performance.now() - t0) / 1000), audioSec: song.audio.duration });
     chStatus.textContent = list.length ? CH_HELP : 'No chords found in this song.';
   } catch (err) {
     if (signal.aborted || current !== song) return;
     console.error(err);
+    track('chords_fail', { reason: String(err?.message || err).slice(0, 160) });
     chStatus.textContent = 'Couldn’t suggest chords on this device. Try again, or add them yourself with “Add chord here”.';
   } finally {
     if (chordAbort?.signal === signal) chordAbort = null;
@@ -756,6 +767,7 @@ function openEditor(index, atTime) {
 function closeEditor() { editing = null; chEdit.hidden = true; }
 
 function commitChords(list) {
+  track('chord_edit');
   list.sort((a, b) => a.t - b.t);
   current.chords = list;
   persistChords();
@@ -803,4 +815,4 @@ function downloadSheet() {
   const text = chordSheet(current.name, list, current.audio.duration, fmt);
   saveBlob(new Blob([text], { type: 'text/plain;charset=utf-8' }), `${current.name} – chords.txt`);
 }
-chSheet.addEventListener('click', downloadSheet);
+chSheet.addEventListener('click', () => { track('sheet_download'); downloadSheet(); });
