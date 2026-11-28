@@ -44,7 +44,7 @@ export function computePeaks(buffer, buckets = 1600) {
 }
 
 /** Mix the given tracks ({ buffer, gain }) offline and return a 16-bit WAV Blob. */
-export async function renderMixToWav(tracks, length) {
+export async function renderMixToWav(tracks, length, markers = []) {
   const ctx = new OfflineAudioContext(2, length, SAMPLE_RATE);
   for (const t of tracks) {
     const src = ctx.createBufferSource();
@@ -55,21 +55,50 @@ export async function renderMixToWav(tracks, length) {
     src.start();
   }
   const out = await ctx.startRendering();
-  return encodeWav(out);
+  return encodeWav(out, markers);
 }
 
-function encodeWav(buffer) {
+/**
+ * 16-bit stereo WAV. `markers` ([{ t, label }]) become cue points with labels
+ * (a "cue " chunk plus a LIST/adtl chunk), which Reaper, Audition, Logic and
+ * many players show as markers.
+ */
+function encodeWav(buffer, markers = []) {
   const L = buffer.getChannelData(0), R = buffer.getChannelData(1), n = buffer.length;
-  const view = new DataView(new ArrayBuffer(44 + n * 4));
+  const enc = new TextEncoder();
+  const cues = markers
+    .filter((m) => m.t >= 0 && m.t * buffer.sampleRate < n)
+    .map((m, i) => ({ id: i + 1, pos: Math.round(m.t * buffer.sampleRate), text: enc.encode(String(m.label)) }));
+  const cueSize = cues.length ? 8 + 4 + cues.length * 24 : 0;
+  const lablSizes = cues.map((c) => { const body = 4 + c.text.length + 1; return 8 + body + (body % 2); });
+  const listSize = cues.length ? 8 + 4 + lablSizes.reduce((a, b) => a + b, 0) : 0;
+  const dataSize = n * 4;
+  const total = 44 + dataSize + cueSize + listSize;
+  const view = new DataView(new ArrayBuffer(total));
   const str = (o, s) => { for (let i = 0; i < s.length; i++) view.setUint8(o + i, s.charCodeAt(i)); };
-  str(0, 'RIFF'); view.setUint32(4, 36 + n * 4, true); str(8, 'WAVE');
+  str(0, 'RIFF'); view.setUint32(4, total - 8, true); str(8, 'WAVE');
   str(12, 'fmt '); view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 2, true);
   view.setUint32(24, buffer.sampleRate, true); view.setUint32(28, buffer.sampleRate * 4, true);
   view.setUint16(32, 4, true); view.setUint16(34, 16, true);
-  str(36, 'data'); view.setUint32(40, n * 4, true);
+  str(36, 'data'); view.setUint32(40, dataSize, true);
   for (let i = 0, o = 44; i < n; i++, o += 4) {
     view.setInt16(o, Math.max(-1, Math.min(1, L[i])) * 0x7fff, true);
     view.setInt16(o + 2, Math.max(-1, Math.min(1, R[i])) * 0x7fff, true);
+  }
+  let o = 44 + dataSize;
+  if (cues.length) {
+    str(o, 'cue '); view.setUint32(o + 4, cueSize - 8, true); view.setUint32(o + 8, cues.length, true); o += 12;
+    for (const c of cues) {
+      view.setUint32(o, c.id, true); view.setUint32(o + 4, c.pos, true); str(o + 8, 'data');
+      view.setUint32(o + 12, 0, true); view.setUint32(o + 16, 0, true); view.setUint32(o + 20, c.pos, true);
+      o += 24;
+    }
+    str(o, 'LIST'); view.setUint32(o + 4, listSize - 8, true); str(o + 8, 'adtl'); o += 12;
+    cues.forEach((c, i) => {
+      str(o, 'labl'); view.setUint32(o + 4, 4 + c.text.length + 1, true); view.setUint32(o + 8, c.id, true);
+      new Uint8Array(view.buffer, o + 12, c.text.length).set(c.text);
+      o += lablSizes[i]; // NUL terminator and padding are already zero
+    });
   }
   return new Blob([view], { type: 'audio/wav' });
 }

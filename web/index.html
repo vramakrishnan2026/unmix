@@ -93,6 +93,34 @@
       </div>
     </div>
 
+    <section id="chords" class="chords" aria-labelledby="chTitle">
+      <div class="ch-head">
+        <h2 id="chTitle">Chords</h2>
+        <p class="fine" id="chStatus" aria-live="polite">Suggested by AI from the guitar, piano and bass. Tap a chord to fix it.</p>
+        <div class="ch-actions">
+          <button id="chFind" class="btn btn-outline">Suggest chords</button>
+          <button id="chAdd" class="btn btn-outline" hidden>Add chord here</button>
+          <button id="chSheet" class="btn btn-outline" hidden>Chord sheet</button>
+        </div>
+      </div>
+      <div class="ch-now" id="chNow" hidden aria-hidden="true">
+        <span class="ch-cur" id="chCur"></span>
+        <span class="ch-next">next <b id="chNext"></b></span>
+      </div>
+      <ol id="chList" class="ch-list" aria-label="Chord changes"></ol>
+      <form id="chEdit" class="ch-edit" hidden>
+        <label for="chEditName">Chord at <span id="chEditAt">0:00</span></label>
+        <input id="chEditName" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="16" placeholder="e.g. Am7">
+        <p class="fine" id="chEditAi"></p>
+        <div class="ch-edit-actions">
+          <button type="submit" class="btn btn-primary">Save chord</button>
+          <button type="button" id="chRevert" class="btn btn-outline">Use AI’s chord</button>
+          <button type="button" id="chRemove" class="btn btn-outline">Remove</button>
+          <button type="button" id="chCancel" class="btn">Cancel</button>
+        </div>
+      </form>
+    </section>
+
     <div id="layers" class="layers"></div>
 
     <section class="quality" aria-labelledby="qTitle">
@@ -117,7 +145,7 @@
 
     <footer class="mix-foot">
       <button id="downloadMobile" class="btn btn-outline btn-wide mobile-only">Download backing track</button>
-      <p class="fine" id="hint">Drag across the waveform to set a loop; double-tap it or press Esc to clear the loop. Tap a layer’s name for its volume.</p>
+      <p class="fine" id="hint">Drag across the waveform to set a loop; double-tap it or press Esc to clear the loop. Tap a layer’s name for its volume. The download includes the chords as markers, plus a chord sheet.</p>
       <p class="fine" id="credit" hidden></p>
       <p class="fine" id="stats"></p>
       <p class="fine" id="savedNote" hidden>Saved to Your songs on this device.</p>
@@ -147,7 +175,7 @@
   </div>
 </main>
 
-<footer class="credit fine">Separation model: HTDemucs 6-stem (Meta), run with the <a href="https://github.com/Ryan5453/unblend" target="_blank" rel="noopener">unblend</a> library (MIT).</footer>
+<footer class="credit fine">Separation model: HTDemucs 6-stem (Meta), run with the <a href="https://github.com/Ryan5453/unblend" target="_blank" rel="noopener">unblend</a> library (MIT). Chord suggestions: <a href="https://github.com/spotify/basic-pitch-ts" target="_blank" rel="noopener">Basic Pitch</a> (Spotify, Apache-2.0).</footer>
 <script type="module" src="./main.js"></script>
 </body>
 </html>

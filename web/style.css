@@ -146,6 +146,36 @@ main { flex: 1; padding-bottom: 24px; }
   .lane .loopband[hidden] { display: none; }
 }
 
+
+/* Chords */
+.chords { display: flex; flex-direction: column; gap: 12px; padding: 4px 0 18px; }
+.ch-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
+.ch-head h2 { margin: 0; font-weight: 900; font-stretch: 112%; font-size: 22px; line-height: 1.15; }
+.ch-head .fine { margin: 0; flex: 1 1 14rem; }
+.ch-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.ch-now { display: flex; align-items: baseline; gap: 14px; }
+.ch-cur { font-size: 44px; font-weight: 900; font-stretch: 112%; line-height: 1; min-width: 2ch; }
+.ch-next { font-size: 15px; color: var(--muted); }
+.ch-next b { color: var(--ink); font-size: 20px; }
+.ch-list { position: relative; list-style: none; margin: 0; padding: 2px 0 6px; display: flex; gap: 6px; overflow-x: auto; scroll-behavior: smooth; scrollbar-width: thin; }
+.ch-list:empty { display: none; }
+.ch-chip { flex: none; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; min-width: 56px; height: 52px; padding: 6px 10px; border-radius: 10px; border: 1.5px solid var(--rule); background: #fff; color: var(--ink); text-align: left; }
+.ch-chip b { font-size: 17px; font-weight: 800; }
+.ch-chip small { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.ch-chip.now { border-color: var(--ink); background: var(--ink); color: var(--paper); }
+.ch-chip.now small { color: rgba(242, 241, 236, .75); }
+.ch-chip.mine b::after { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--focus); margin: 0 0 3px 4px; vertical-align: middle; }
+.ch-chip.in-loop:not(.now) { border-color: var(--ink); }
+.ch-edit { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px; border-radius: 12px; border: 1.5px solid var(--ink); background: #fff; }
+.ch-edit label { font-weight: 600; font-size: 15px; }
+.ch-edit input { height: 44px; width: 9rem; padding: 0 12px; border-radius: 10px; border: 1.5px solid var(--ink); font: inherit; font-size: 18px; font-weight: 700; background: var(--paper); }
+.ch-edit .fine { margin: 0; flex: 1 1 10rem; }
+.ch-edit-actions { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; }
+@media (min-width: 900px) {
+  .chords { padding: 0 0 22px; }
+  .ch-cur { font-size: 56px; }
+}
+
 /* Your songs */
 .library { display: flex; flex-direction: column; gap: 10px; padding-top: 40px; max-width: 40rem; }
 .library h2, .quality h2 { margin: 0; font-weight: 900; font-stretch: 112%; font-size: 22px; line-height: 1.15; }

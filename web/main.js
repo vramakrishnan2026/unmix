@@ -1,5 +1,6 @@
 import { loadSeparator, isGpuError, QUALITY, modelBytes, highQualitySupport, isModelSaved } from './model.js';
-import { saveSong, listSongs, getSong, deleteSong, toInt16, toFloat32 } from './library.js';
+import { saveSong, listSongs, getSong, deleteSong, toInt16, toFloat32, saveChords } from './library.js';
+import { suggestChords, tidyChordName, chordSheet, NO_CHORD } from './chords.js';
 import { decodeFile, toAudioBuffer, computePeaks, renderMixToWav, SAMPLE_RATE } from './audio.js';
 import { Player } from './player.js';
 
@@ -71,6 +72,9 @@ fileInput.addEventListener('change', () => {
 /** Read a song (getFile returns a File/Blob), then split it at standard quality. */
 async function loadSong(getFile, name, credit) {
   player?.pause();
+  chordAbort?.abort();
+  chordAbort = null;
+  clearTimeout(chordTimer);
   show('split');
   splitTitle.textContent = `Splitting ${name}`;
   setBar(0);
@@ -212,7 +216,7 @@ async function remember(stems) {
     const original = toInt16(interleave(current.audio));
     const bytes = original.byteLength + Object.values(packed).reduce((n, a) => n + a.byteLength, 0);
     const now = Date.now();
-    await saveSong({ id: current.id, name: current.name, credit: current.credit ?? null, duration: current.audio.duration, quality: current.quality, quick: current.quick, created: current.created ?? now, updated: now, bytes, stems: packed, original });
+    await saveSong({ id: current.id, name: current.name, credit: current.credit ?? null, duration: current.audio.duration, quality: current.quality, quick: current.quick, created: current.created ?? now, updated: now, bytes, stems: packed, original, chords: current.chords ?? null });
     current.created ??= now;
     savedNote.textContent = 'Saved to Your songs on this device.';
     savedNote.hidden = false;
@@ -260,7 +264,7 @@ async function openSaved(id) {
   if (!s) { refreshLibrary(); return; }
   const original = toFloat32(s.original);
   const audio = toAudioBuffer(original);
-  current = { id: s.id, name: s.name, credit: s.credit ?? null, audio, quality: s.quality, quick: s.quick, created: s.created, done: true };
+  current = { id: s.id, name: s.name, credit: s.credit ?? null, audio, quality: s.quality, quick: s.quick, created: s.created, done: true, chords: s.chords ?? null };
   const stems = Object.fromEntries(Object.entries(s.stems).map(([k, v]) => [k, toFloat32(v)]));
   openMixer(stems);
   statsEl.textContent = `Opened from Your songs. Split ${fmtDate(s.updated)}.`;
@@ -384,6 +388,7 @@ function openMixer(stems) {
   drawAll();
   updateQuality();
   showCredit();
+  openChords();
 }
 
 function showCredit() {
@@ -536,6 +541,7 @@ function updateOverlays() {
     host.querySelector('.playhead').style.left = pos;
   }
   tNow.textContent = fmt(player.position());
+  updateChordNow();
 }
 
 // Everything that depends on player state.
@@ -569,6 +575,7 @@ function updateMixer() {
     r.soloBtn.setAttribute('aria-pressed', String(player.solo === l.name));
   }
   drawAll();
+  chordIdx = -2; // loop or position may have changed
   updateOverlays();
   if (player.playing) tick();
 }
@@ -601,15 +608,14 @@ for (const btn of downloadBtns) {
     try {
       const tracks = player.layers.filter((l) => player.audible(l)).map((l) => ({ buffer: l.buffer, gain: l.vol }));
       if (!tracks.length) throw new Error('Every layer is lifted out, so there is nothing to save. Put at least one back.');
-      const blob = await renderMixToWav(tracks, player.layers[0].buffer.length);
+      const chords = current.chords || [];
+      const blob = await renderMixToWav(tracks, player.layers[0].buffer.length, chords.map((c) => ({ t: c.t, label: c.name })));
       const out = player.layers.filter((l) => l.lifted).map((l) => l.name);
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = `${current.name} – ${out.length ? `without ${out.join(' and ')}` : 'mix'}.wav`;
-      document.body.append(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+      saveBlob(blob, `${current.name} – ${out.length ? `without ${out.join(' and ')}` : 'mix'}.wav`);
+      if (chords.length) {
+        setTimeout(downloadSheet, 400);
+        statsEl.textContent = 'Downloaded. The chords are inside the WAV as markers, and the chord sheet is a separate text file.';
+      }
     } catch (err) {
       statsEl.textContent = err?.message || String(err);
     } finally {
@@ -618,3 +624,183 @@ for (const btn of downloadBtns) {
     }
   });
 }
+
+function saveBlob(blob, filename) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+}
+
+// ---- Suggested chords ------------------------------------------------------
+const chStatus = $('chStatus'), chFind = $('chFind'), chAdd = $('chAdd'), chSheet = $('chSheet');
+const chNow = $('chNow'), chCur = $('chCur'), chNext = $('chNext'), chList = $('chList');
+const chEdit = $('chEdit'), chEditAt = $('chEditAt'), chEditName = $('chEditName'), chEditAi = $('chEditAi');
+const chRevert = $('chRevert'), chRemove = $('chRemove'), chCancel = $('chCancel');
+const CH_HELP = 'Suggested by AI from the guitar, piano and bass, so some may be wrong. Tap a chord to fix it.';
+let chordAbort = null, chordTimer = 0, chordIdx = -2, editing = null, confirmReplace = false;
+
+const hasEdits = () => (current?.chords || []).some((c) => c.ai !== c.name);
+
+function openChords() {
+  chordAbort?.abort();
+  chordAbort = null;
+  clearTimeout(chordTimer);
+  closeEditor();
+  renderChords();
+  if (!current.chords) chordTimer = setTimeout(findChords, 800);
+}
+
+async function findChords() {
+  if (!player || chordAbort) return;
+  const song = current;
+  chordAbort = new AbortController();
+  const { signal } = chordAbort;
+  chFind.disabled = true;
+  chStatus.textContent = 'Listening for chords…';
+  try {
+    const list = await suggestChords(player.layers, {
+      signal,
+      onProgress: (p) => { if (current === song) chStatus.textContent = `Listening for chords… ${Math.round(p * 100)}%`; },
+    });
+    if (current !== song) return;
+    song.chords = list;
+    persistChords();
+    chStatus.textContent = list.length ? CH_HELP : 'No chords found in this song.';
+  } catch (err) {
+    if (signal.aborted || current !== song) return;
+    console.error(err);
+    chStatus.textContent = 'Couldn’t suggest chords on this device. Try again, or add them yourself with “Add chord here”.';
+  } finally {
+    if (chordAbort?.signal === signal) chordAbort = null;
+    chFind.disabled = false;
+    if (current === song) renderChords(true);
+  }
+}
+
+function persistChords() {
+  const { id, chords } = current;
+  saveChords(id, chords).catch((err) => console.warn('Could not save chords:', err));
+}
+
+function renderChords(keepStatus = false) {
+  const list = current?.chords;
+  const busy = !!chordAbort;
+  confirmReplace = false;
+  chFind.textContent = list ? 'Suggest again' : 'Suggest chords';
+  chFind.hidden = busy;
+  chAdd.hidden = busy;
+  chSheet.hidden = !list?.length;
+  if (!keepStatus && !busy) chStatus.textContent = list ? (list.length ? CH_HELP : 'No chords yet. Add them with “Add chord here”.') : 'Suggested by AI from the guitar, piano and bass.';
+  chList.textContent = '';
+  (list || []).forEach((c, i) => {
+    const li = document.createElement('li');
+    const b = document.createElement('button');
+    b.className = 'ch-chip' + (c.ai !== c.name ? ' mine' : '');
+    b.innerHTML = '<b></b><small></small>';
+    b.querySelector('b').textContent = c.name;
+    b.querySelector('small').textContent = fmt(c.t);
+    b.setAttribute('aria-label', `${c.name} at ${fmt(c.t)}${c.ai !== c.name ? ', changed by you' : ''}. Edit`);
+    b.onclick = () => { player?.seek(c.t); openEditor(i); };
+    li.append(b);
+    chList.append(li);
+  });
+  chordIdx = -2;
+  updateChordNow();
+}
+
+function chordAt(t) {
+  const list = current?.chords || [];
+  let lo = 0, hi = list.length - 1, ans = -1;
+  while (lo <= hi) { const m = (lo + hi) >> 1; if (list[m].t <= t + 0.02) { ans = m; lo = m + 1; } else hi = m - 1; }
+  return ans;
+}
+
+function updateChordNow() {
+  const list = current?.chords;
+  if (!player || !list?.length) { chNow.hidden = true; return; }
+  const i = chordAt(player.position());
+  chNow.hidden = false;
+  chAdd.textContent = `Add chord at ${fmt(player.position())}`;
+  if (i === chordIdx) return;
+  chordIdx = i;
+  chCur.textContent = i >= 0 ? list[i].name : '–';
+  chNext.textContent = list[i + 1]?.name ?? 'end';
+  const chips = chList.querySelectorAll('.ch-chip');
+  const loop = player.loop;
+  chips.forEach((el, k) => {
+    el.classList.toggle('now', k === i);
+    const end = list[k + 1]?.t ?? player.duration;
+    el.classList.toggle('in-loop', !!loop && end > loop.a && list[k].t < loop.b);
+  });
+  const chip = chips[Math.max(0, i)];
+  if (chip) chList.scrollLeft = chip.offsetLeft - chList.clientWidth / 2 + chip.offsetWidth / 2;
+}
+
+function openEditor(index, atTime) {
+  const list = current.chords || [];
+  const c = index >= 0 ? list[index] : null;
+  editing = { index, t: c ? c.t : atTime };
+  chEditAt.textContent = fmt(editing.t);
+  chEditName.value = c ? (c.name === NO_CHORD ? '' : c.name) : '';
+  chEditAi.textContent = c?.ai ? (c.ai === c.name ? 'Suggested by AI.' : `AI suggested ${c.ai}.`) : 'Added by you.';
+  chRevert.hidden = !c?.ai || c.ai === c.name;
+  chRemove.hidden = !c;
+  chEdit.hidden = false;
+  chEditName.focus();
+  chEditName.select();
+}
+function closeEditor() { editing = null; chEdit.hidden = true; }
+
+function commitChords(list) {
+  list.sort((a, b) => a.t - b.t);
+  current.chords = list;
+  persistChords();
+  closeEditor();
+  renderChords();
+}
+
+chEdit.addEventListener('submit', (e) => {
+  e.preventDefault();
+  if (!editing) return;
+  const list = [...(current.chords || [])];
+  const name = tidyChordName(chEditName.value) || NO_CHORD;
+  if (editing.index >= 0) list[editing.index] = { ...list[editing.index], name };
+  else list.push({ t: +editing.t.toFixed(2), name, ai: null });
+  commitChords(list);
+});
+chRevert.addEventListener('click', () => {
+  if (!editing || editing.index < 0) return;
+  const list = [...current.chords];
+  list[editing.index] = { ...list[editing.index], name: list[editing.index].ai };
+  commitChords(list);
+});
+chRemove.addEventListener('click', () => {
+  if (!editing || editing.index < 0) return;
+  commitChords(current.chords.filter((_, i) => i !== editing.index));
+});
+chCancel.addEventListener('click', closeEditor);
+chEditName.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); closeEditor(); } });
+chAdd.addEventListener('click', () => { if (player) { player.pause(); openEditor(-1, player.position()); } });
+chFind.addEventListener('click', () => {
+  if (hasEdits() && !confirmReplace) {
+    confirmReplace = true;
+    chFind.textContent = 'Replace your changes?';
+    chStatus.textContent = 'Suggesting again replaces the chords you changed. Press again to go ahead.';
+    return;
+  }
+  confirmReplace = false;
+  closeEditor();
+  findChords();
+});
+
+function downloadSheet() {
+  const list = current?.chords;
+  if (!list?.length) return;
+  const text = chordSheet(current.name, list, current.audio.duration, fmt);
+  saveBlob(new Blob([text], { type: 'text/plain;charset=utf-8' }), `${current.name} – chords.txt`);
+}
+chSheet.addEventListener('click', downloadSheet);

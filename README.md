@@ -26,3 +26,17 @@ The first screen lists Creative Commons tracks from Jamendo (app "Unmix", non-co
 
 - The GitHub account's "Cloudflare Workers and Pages" app must include this repo under Repository access, or pushes won't trigger builds.
 - Model weights are not covered by unblend's MIT licence (HTDemucs weights are released by Meta without an explicit licence).
+
+## Suggested chords
+
+After a split, the mixer suggests chords for the song. The guitar, piano, bass
+and "other" layers are mixed down to 22,050 Hz mono and run through Spotify's
+Basic Pitch note model (Apache-2.0, files in `web/public/basic-pitch/`, loaded
+with TensorFlow.js from jsDelivr). The note probabilities are matched to major,
+minor, 7 and m7 chord shapes in half-second blocks, then smoothed so the chord
+only changes when the evidence is clear (`web/chords.js`).
+
+Chords are suggestions: tap one to change it, remove it or go back to the AI's
+chord, or add one at the playhead. They are saved with the song. Downloading
+the backing track puts each chord in the WAV as a cue marker (cue + LIST/adtl
+labl chunks) and also saves a plain-text chord sheet.
