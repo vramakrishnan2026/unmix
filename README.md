@@ -1,11 +1,17 @@
 # Unmix
 
-Free web app that splits a song into instrument tracks (vocals, drums, bass, guitar, piano, other) so a musician can mute their own part and play along.
+Free web app that splits a song into instrument tracks (drums, bass, vocals, guitar, piano, other) so a musician can mute their own part and play along. Separation runs entirely in the user's browser; nothing is uploaded.
 
-- Separation runs entirely in the user's browser (ONNX Runtime Web, WebGPU with CPU fallback).
-- Model: `htdemucs_6s_fp16.onnx`, hosted at https://huggingface.co/UnMix2026/unmix-model
-- Hosting: Cloudflare Workers static assets (`wrangler.jsonc` serves `./public`).
+## How it fits together
 
-## Current status
+- **Page** (`web/`): plain HTML/JS, bundled by Vite into `dist/`.
+- **Separation**: the [unblend](https://github.com/Ryan5453/unblend) browser library (MIT), with onnxruntime-web on WebGPU, falling back to WebAssembly. ORT's `.wasm` files load from jsDelivr (version must match unblend's: 1.26.0).
+- **Model**: `htdemucs_6s_fp16.onnx` (6 stems, 55,845,005 bytes) in the Hugging Face repo [UnMix2026/unmix-model](https://huggingface.co/UnMix2026/unmix-model). Hugging Face refuses browser (CORS) requests from `*.workers.dev` pages, so the Worker (`src/worker.js`) passes it through at `/hf/<file>.onnx`. The page saves it in Cache Storage after the first download.
+- **Hosting**: Cloudflare Workers, deployed on every push to `main`.
+  - Build command: `npm install && npm run build`
+  - Deploy command: `npx wrangler deploy`
 
-`public/index.html` is a model loading test page: it downloads the model, caches it in the browser, and loads it.
+## Notes
+
+- The GitHub account's "Cloudflare Workers and Pages" app must include this repo under Repository access, or pushes won't trigger builds.
+- Model weights are not covered by unblend's MIT licence (HTDemucs weights are released by Meta without an explicit licence).
