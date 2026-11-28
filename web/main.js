@@ -185,7 +185,15 @@ function buildMixer(stems) {
     muteBtn.onclick = () => { t.muted = !t.muted; muteBtn.classList.toggle('on', t.muted); applyGains(); };
     soloBtn.onclick = () => { t.soloed = !t.soloed; soloBtn.classList.toggle('on', t.soloed); applyGains(); };
     vol.oninput = () => { t.vol = Number(vol.value); applyGains(); };
-    row.append(label, muteBtn, soloBtn, vol);
+    // How much is in this track overall (dB scale), so empty tracks are obvious.
+    t.rms = rms(data);
+    const level = Object.assign(document.createElement('div'), { className: 'level' });
+    const fill = document.createElement('i');
+    const db = 20 * Math.log10(t.rms + 1e-9);
+    fill.style.width = `${Math.max(0, Math.min(100, (db + 60) / 60 * 100))}%`;
+    level.title = `${db.toFixed(1)} dB`;
+    level.append(fill);
+    row.append(label, muteBtn, soloBtn, vol, level);
     stemsEl.append(row);
     t.row = row;
     return t;
@@ -197,6 +205,12 @@ function buildMixer(stems) {
   applyGains();
   updateTime();
   mixerEl.hidden = false;
+}
+
+function rms(samples) {
+  let sum = 0;
+  for (let i = 0; i < samples.length; i++) sum += samples[i] * samples[i];
+  return Math.sqrt(sum / Math.max(1, samples.length));
 }
 
 function applyGains() {
