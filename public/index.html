@@ -26,6 +26,7 @@ import * as ort from "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/o
 ort.env.wasm.wasmPaths = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/";
 
 const MODEL_URL = "https://huggingface.co/UnMix2026/unmix-model/resolve/main/htdemucs_6s_fp16.onnx";
+const PROXY_URL = "/hf/htdemucs_6s_fp16.onnx";
 const CACHE_NAME = "unmix-models-v1";
 
 const logEl = document.getElementById("log");
@@ -85,12 +86,20 @@ async function getModelBytes() {
     }
   }
 
+  // 1) Hugging Face via our own Worker (/hf/…), 2) pieces stored on this site,
+  // 3) Hugging Face directly (works only on sites Hugging Face allows).
   let bytes;
   try {
-    bytes = await downloadFromOwnSite();
-  } catch (e) {
-    log("Own-site copy not available (" + e.message + "), trying Hugging Face…");
-    bytes = await downloadParts([MODEL_URL], 0);
+    log("Downloading model from Hugging Face (through this site)…");
+    bytes = await downloadParts([PROXY_URL], 0);
+  } catch (e1) {
+    log("Pass-through failed (" + e1.message + "), trying pieces on this site…");
+    try {
+      bytes = await downloadFromOwnSite();
+    } catch (e2) {
+      log("Pieces not available (" + e2.message + "), trying Hugging Face directly…");
+      bytes = await downloadParts([MODEL_URL], 0);
+    }
   }
   log(`Downloaded ${(bytes.length / 1048576).toFixed(1)} MB.`);
 

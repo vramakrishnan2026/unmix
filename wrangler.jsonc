@@ -1,8 +1,11 @@
 {
-  // Cloudflare Worker that serves the static files in ./public
+  // Cloudflare Worker: serves ./public, and src/worker.js handles everything
+  // else (including /hf/<file>, which passes model files through from Hugging Face).
   "name": "unmix",
+  "main": "src/worker.js",
   "compatibility_date": "2026-11-01",
   "assets": {
-    "directory": "./public"
+    "directory": "./public",
+    "binding": "ASSETS"
   }
 }
