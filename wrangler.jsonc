@@ -2,7 +2,7 @@
   // Cloudflare Worker: serves the built page in ./dist (made by `npm run build`),
   // and src/worker.js handles everything else, including /hf/<file>, which
   // passes model files through from Hugging Face.
-  "name": "unmix",
+  "name": "play",
   "main": "src/worker.js",
   "compatibility_date": "2026-11-01",
   // Jamendo app "Unmix" (non-commercial, read only). The Client ID is public;
