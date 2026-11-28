@@ -43,6 +43,11 @@
       <p class="fine">MP3, WAV, M4A or FLAC. The song is split on this device and never uploaded. The first time, Unmix downloads its 53 MB model once.</p>
     </div>
   </section>
+  <section id="library" class="library" aria-labelledby="libTitle" hidden>
+    <h2 id="libTitle">Your songs</h2>
+    <p class="fine" id="libNote">Saved on this device. Open one to play along without splitting it again.</p>
+    <ul id="libList" class="lib-list"></ul>
+  </section>
 
   <!-- 2. Splitting -->
   <section id="viewSplit" class="view split" hidden>
@@ -85,10 +90,31 @@
 
     <div id="layers" class="layers"></div>
 
+    <section class="quality" aria-labelledby="qTitle">
+      <div class="q-head">
+        <h2 id="qTitle">Not clean enough?</h2>
+        <p class="fine">This split: <strong id="qNow">Standard</strong> quality</p>
+      </div>
+      <div class="q-options">
+        <div class="q-opt" id="qCarefulBox">
+          <h3>Split again, more carefully</h3>
+          <p>Same model, three passes averaged together. Less bleed between layers. Takes about three times as long, no download.</p>
+          <button id="qCareful" class="btn btn-outline">Split more carefully</button>
+        </div>
+        <div class="q-opt" id="qHighBox">
+          <h3>High-quality model</h3>
+          <p>A stronger model (BS-RoFormer) for the cleanest layers. One-time download of <span id="qHighSize">335 MB</span>. Needs a laptop or desktop graphics chip.</p>
+          <button id="qHigh" class="btn btn-primary">Download and split</button>
+          <p class="fine" id="qHighNote" hidden></p>
+        </div>
+      </div>
+    </section>
+
     <footer class="mix-foot">
       <button id="downloadMobile" class="btn btn-outline btn-wide mobile-only">Download backing track</button>
       <p class="fine" id="hint">Drag across the waveform to set a loop. Tap a layer’s name for its volume.</p>
       <p class="fine" id="stats"></p>
+      <p class="fine" id="savedNote" hidden>Saved to Your songs on this device.</p>
     </footer>
   </section>
 </main>

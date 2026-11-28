@@ -1,13 +1,16 @@
-// Loading the separation model: download once, keep it in the browser, and
+// Loading separation models: download once, keep them in the browser, and
 // pick the graphics chip (WebGPU) or the CPU (WebAssembly).
 import { Separator, MODEL_ARTIFACTS } from 'unblend';
 
-export const MODEL = 'htdemucs_6s';
-const PRECISION = 'fp16';
-// Hugging Face refuses browser requests from *.workers.dev pages, so the
-// model comes through our own Worker (src/worker.js), from UnMix2026/unmix-model.
-const MODEL_PATH = '/hf/htdemucs_6s_fp16.onnx';
-export const MODEL_BYTES = MODEL_ARTIFACTS[MODEL][PRECISION].sizeBytes; // 55,845,005
+// Quality levels the app offers. "careful" reuses the standard model with
+// extra shifted passes (the Demucs "shift trick"), so it needs no download.
+export const QUALITY = {
+  standard: { model: 'htdemucs_6s', file: 'htdemucs_6s_fp16.onnx', shifts: 1, label: 'Standard' },
+  careful: { model: 'htdemucs_6s', file: 'htdemucs_6s_fp16.onnx', shifts: 3, label: 'Careful' },
+  high: { model: 'bs_roformer_sw', file: 'bs_roformer_sw_fp16.onnx', shifts: 1, label: 'High quality', gpuOnly: true },
+};
+export const modelBytes = (q) => MODEL_ARTIFACTS[QUALITY[q].model].fp16.sizeBytes;
+
 const MODEL_CACHE = 'unmix-models-v1';
 // Must match the onnxruntime-web version unblend depends on (1.26.0).
 const ORT_WASM = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.26.0/dist/';
@@ -17,32 +20,44 @@ const ORT_WASM = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.26.0/dist/';
 // size (134217728)"). unblend doesn't check this, so we decide up front.
 const GPU_BUFFER_NEEDED = 231211008;
 
-async function gpuCanRunModel() {
+async function gpuInfo() {
   try {
-    if (!navigator.gpu) return false;
+    if (!navigator.gpu) return null;
     const adapter = await navigator.gpu.requestAdapter();
-    return !!adapter && adapter.limits.maxStorageBufferBindingSize >= GPU_BUFFER_NEEDED;
+    if (!adapter) return null;
+    return {
+      bigBuffers: adapter.limits.maxStorageBufferBindingSize >= GPU_BUFFER_NEEDED,
+      f16: adapter.features.has('shader-f16'),
+    };
   } catch {
-    return false;
+    return null;
   }
 }
 
-/** Returns a blob: URL for the model, downloading it only the first time. */
-async function getModelBlobUrl(onDownload, signal) {
+/** Can this device run the high-quality model? Returns { ok, reason }. */
+export async function highQualitySupport() {
+  const gpu = await gpuInfo();
+  if (!gpu) return { ok: false, reason: 'High quality needs a laptop or desktop graphics chip (WebGPU), which this browser doesn’t offer.' };
+  if (!gpu.bigBuffers || !gpu.f16) return { ok: false, reason: 'This device’s graphics chip can’t run the high-quality model. Try a laptop or desktop.' };
+  return { ok: true };
+}
+
+/** Returns a blob: URL for a model file, downloading it only the first time. */
+async function getModelBlobUrl(file, bytes, onDownload, signal) {
   let cache = null;
   try { cache = await caches.open(MODEL_CACHE); } catch { /* no Cache Storage: download every time */ }
-  const key = new URL(MODEL_PATH, location.href).href;
+  const key = new URL(`/hf/${file}`, location.href).href;
 
   if (cache) {
     const hit = await cache.match(key);
     if (hit) {
       const blob = await hit.blob();
-      if (blob.size === MODEL_BYTES) return URL.createObjectURL(blob);
+      if (blob.size === bytes) return URL.createObjectURL(blob);
       await cache.delete(key);
     }
   }
 
-  const res = await fetch(MODEL_PATH, { signal });
+  const res = await fetch(`/hf/${file}`, { signal });
   if (!res.ok) throw new Error(`The model download failed (HTTP ${res.status}). Check your connection and try again.`);
   const reader = res.body.getReader();
   const parts = [];
@@ -52,9 +67,9 @@ async function getModelBlobUrl(onDownload, signal) {
     if (done) break;
     parts.push(value);
     got += value.length;
-    onDownload(got, MODEL_BYTES);
+    onDownload(got, bytes);
   }
-  if (got !== MODEL_BYTES) throw new Error('The model download stopped part-way. Check your connection and try again.');
+  if (got !== bytes) throw new Error('The model download stopped part-way. Check your connection and try again.');
   const blob = new Blob(parts, { type: 'application/octet-stream' });
   if (cache) {
     try { await cache.put(key, new Response(blob)); }
@@ -63,18 +78,28 @@ async function getModelBlobUrl(onDownload, signal) {
   return URL.createObjectURL(blob);
 }
 
+/** Is a model already saved in this browser? */
+export async function isModelSaved(quality) {
+  try {
+    const cache = await caches.open(MODEL_CACHE);
+    return !!(await cache.match(new URL(`/hf/${QUALITY[quality].file}`, location.href).href));
+  } catch { return false; }
+}
+
 /**
- * Loads a Separator. `forceCpu` skips the graphics chip.
- * onStage(stage, detail): 'download' (got, total) | 'prepare' ({ backend }).
+ * Loads a Separator for a quality level. `forceCpu` skips the graphics chip.
+ * onStage(stage, detail): 'download' ({ got, total }) | 'prepare' ({ backend }).
  */
-export async function loadSeparator({ forceCpu = false, onStage = () => {}, signal } = {}) {
-  const backend = !forceCpu && await gpuCanRunModel() ? 'webgpu' : 'wasm';
-  const url = await getModelBlobUrl((got, total) => onStage('download', { got, total }), signal);
+export async function loadSeparator(quality, { forceCpu = false, onStage = () => {}, signal } = {}) {
+  const q = QUALITY[quality];
+  const gpu = await gpuInfo();
+  const backend = q.gpuOnly ? 'webgpu' : (!forceCpu && gpu?.bigBuffers ? 'webgpu' : 'wasm');
+  const url = await getModelBlobUrl(q.file, modelBytes(quality), (got, total) => onStage('download', { got, total }), signal);
   try {
     onStage('prepare', { backend });
-    return await Separator.load(MODEL, {
+    return await Separator.load(q.model, {
       backend,
-      precision: PRECISION,
+      precision: 'fp16',
       modelUrl: url,
       wasmPaths: ORT_WASM,
       signal,

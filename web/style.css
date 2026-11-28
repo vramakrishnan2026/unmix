@@ -141,3 +141,26 @@ main { flex: 1; padding-bottom: 24px; }
   .lane .loopband, .lane .playhead { display: block; }
   .lane .loopband[hidden] { display: none; }
 }
+
+/* Your songs */
+.library { display: flex; flex-direction: column; gap: 10px; padding-top: 40px; max-width: 40rem; }
+.library h2, .quality h2 { margin: 0; font-weight: 900; font-stretch: 112%; font-size: 22px; line-height: 1.15; }
+.lib-list { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; border-top: 1px solid var(--rule); }
+.lib-item { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--rule); }
+.lib-open { background: none; border: 0; padding: 4px 0; text-align: left; min-height: 44px; min-width: 0; }
+.lib-name { display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lib-meta { display: block; font-size: 13px; color: var(--muted); }
+.lib-item .btn { min-height: 40px; padding: 0 14px; font-size: 14px; }
+.lib-del { width: 40px; padding: 0 !important; border: 0; background: transparent; color: var(--muted); }
+.lib-del:hover { color: #B3261E; }
+
+/* Quality panel */
+.quality { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--rule); display: flex; flex-direction: column; gap: 14px; }
+.q-head p { margin-top: 4px; }
+.q-options { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.q-opt { border: 1.5px solid var(--rule); border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.q-opt h3 { margin: 0; font-size: 16px; font-weight: 600; }
+.q-opt p { margin: 0; font-size: 14px; color: var(--muted); }
+.q-opt.is-current { border-color: var(--ink); }
+@media (min-width: 700px) { .q-options { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 900px) { .library { padding-top: 56px; } }

@@ -1,5 +1,6 @@
-import { loadSeparator, isGpuError } from './model.js';
-import { decodeFile, toAudioBuffer, computePeaks, renderMixToWav } from './audio.js';
+import { loadSeparator, isGpuError, QUALITY, modelBytes, highQualitySupport, isModelSaved } from './model.js';
+import { saveSong, listSongs, getSong, deleteSong, toInt16, toFloat32 } from './library.js';
+import { decodeFile, toAudioBuffer, computePeaks, renderMixToWav, SAMPLE_RATE } from './audio.js';
 import { Player } from './player.js';
 
 // One ink per layer, in the order they're shown.
@@ -24,6 +25,9 @@ const playBtn = $('play'), songName = $('songName'), summary = $('summary');
 const loopBtn = $('loop'), loopLabel = $('loopLabel');
 const layersEl = $('layers'), statsEl = $('stats');
 const downloadBtns = [$('download'), $('downloadMobile')];
+const libraryEl = $('library'), libList = $('libList'), savedNote = $('savedNote');
+const qNow = $('qNow'), qCareful = $('qCareful'), qHigh = $('qHigh'), qHighNote = $('qHighNote'), qHighSize = $('qHighSize');
+const qCarefulBox = $('qCarefulBox'), qHighBox = $('qHighBox');
 
 const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const prettyName = (file) => file.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').trim() || 'Your song';
@@ -31,15 +35,17 @@ const prettyName = (file) => file.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g,
 function show(view) {
   for (const [k, el] of Object.entries(views)) el.hidden = k !== view;
   newSongBtn.hidden = view === 'pick';
+  libraryEl.hidden = view !== 'pick' || !libList.children.length;
   window.scrollTo(0, 0);
 }
 
 // ---- Splitting ----------------------------------------------------------------
 
-let separator = null;
+let separator = null;      // { quality model id, sep }
 let forceCpu = false;
 let abort = null;
-let current = null; // { file, name }
+// The song on screen: { id, name, audio (AudioBuffer), quality, quick, done }
+let current = null;
 
 // Six ink segments that fill left to right with overall progress.
 splitBar.innerHTML = INKS.map((k) => `<span style="--c:${k.c}"><i></i></span>`).join('');
@@ -54,72 +60,99 @@ function setStatus(text, isError = false) {
   splitStatus.classList.toggle('error', isError);
 }
 
-fileInput.addEventListener('change', () => {
+fileInput.addEventListener('change', async () => {
   const file = fileInput.files[0];
   fileInput.value = ''; // picking the same file again still fires 'change'
-  if (file) startSplit(file);
-});
-retryBtn.addEventListener('click', () => current && startSplit(current.file));
-cancelBtn.addEventListener('click', () => {
-  if (abort) abort.abort();
-  else show(separatorReady() ? 'mix' : 'pick');
-});
-newSongBtn.addEventListener('click', () => { player?.pause(); abort?.abort(); show('pick'); });
-
-const separatorReady = () => player && player.layers.length > 0 && current?.done;
-
-async function startSplit(file) {
-  current = { file, name: prettyName(file), done: false };
+  if (!file) return;
   player?.pause();
   show('split');
-  splitTitle.textContent = `Splitting ${current.name}`;
+  splitTitle.textContent = `Splitting ${prettyName(file)}`;
+  setBar(0);
+  setStatus('Reading the song…');
+  splitNote.hidden = true;
+  retryBtn.hidden = true;
+  cancelBtn.textContent = 'Cancel';
+  try {
+    const audio = await decodeFile(file, quickBox.checked ? QUICK_SECONDS : 0);
+    current = { id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, name: prettyName(file), audio, quick: quickBox.checked, quality: 'standard', done: false };
+    startSplit('standard');
+  } catch (err) {
+    setStatus(err?.message || String(err), true);
+    cancelBtn.textContent = 'Back';
+  }
+});
+retryBtn.addEventListener('click', () => current && startSplit(current.retryQuality || 'standard'));
+cancelBtn.addEventListener('click', () => {
+  if (abort) abort.abort();
+  else show(current?.done ? 'mix' : 'pick');
+});
+newSongBtn.addEventListener('click', () => { player?.pause(); abort?.abort(); refreshLibrary(); show('pick'); });
+
+const TITLES = {
+  standard: (n) => `Splitting ${n}`,
+  careful: (n) => `Splitting ${n} again, more carefully`,
+  high: (n) => `Splitting ${n} with the high-quality model`,
+};
+
+async function startSplit(quality) {
+  player?.pause();
+  current.retryQuality = quality;
+  show('split');
+  splitTitle.textContent = TITLES[quality](current.name);
   splitNote.hidden = true;
   retryBtn.hidden = true;
   cancelBtn.textContent = 'Cancel';
   setBar(0);
-  setStatus('Reading the song…');
   abort = new AbortController();
   const { signal } = abort;
 
   try {
-    const audio = await decodeFile(file, quickBox.checked ? QUICK_SECONDS : 0);
     const t0 = performance.now();
     let result, backend;
     try {
-      ({ result, backend } = await runSeparation(audio, signal));
+      ({ result, backend } = await runSeparation(quality, current.audio, signal));
     } catch (err) {
-      // A graphics-chip failure invalidates the separator; retry once on the CPU.
-      if (signal.aborted || !isGpuError(err) || forceCpu) throw err;
+      // A graphics-chip failure invalidates the separator; retry once on the CPU
+      // (not possible for the high-quality model, which needs the graphics chip).
+      if (signal.aborted || !isGpuError(err) || forceCpu || QUALITY[quality].gpuOnly) throw err;
       console.warn('WebGPU failed, retrying on CPU:', err);
       await dropSeparator();
       forceCpu = true;
-      ({ result, backend } = await runSeparation(audio, signal));
+      ({ result, backend } = await runSeparation(quality, current.audio, signal));
     }
     const secs = ((performance.now() - t0) / 1000).toFixed(1);
     abort = null;
+    current.quality = quality;
     current.done = true;
-    openMixer(result.stems, audio.duration);
-    statsEl.textContent = `Split ${fmt(audio.duration)} of audio in ${secs} s on this device’s ${backend === 'webgpu' ? 'graphics chip' : 'CPU'}.`;
+    openMixer(result.stems);
+    statsEl.textContent = `Split ${fmt(current.audio.duration)} of audio in ${secs} s on this device’s ${backend === 'webgpu' ? 'graphics chip' : 'CPU'}.`;
+    remember(result.stems);
   } catch (err) {
     abort = null;
     await dropSeparator(); // a cancelled or failed run leaves the separator unusable
-    if (signal.aborted) { show('pick'); return; }
+    if (signal.aborted) { show(current.done ? 'mix' : 'pick'); return; }
     console.error(err);
-    setStatus(err?.message || String(err), true);
+    let msg = err?.message || String(err);
+    if (QUALITY[quality].gpuOnly && /webgpu|memory|allocat|device/i.test(msg)) {
+      msg = 'This graphics chip ran out of room for the high-quality model. Your earlier split is still there; try “Split more carefully” instead, or use a more powerful computer.';
+    }
+    setStatus(msg, true);
     retryBtn.hidden = false;
     cancelBtn.textContent = 'Back';
   }
 }
 
-async function runSeparation(audio, signal) {
+async function runSeparation(quality, audio, signal) {
+  const q = QUALITY[quality];
+  if (separator && separator.model !== q.model) await dropSeparator();
   if (!separator) {
-    separator = await loadSeparator({
+    const sep = await loadSeparator(quality, {
       forceCpu,
       signal,
       onStage: (stage, d) => {
         if (stage === 'download') {
           setBar(d.got / d.total);
-          setStatus(`Downloading the model, one time only: ${(d.got / 1048576).toFixed(0)} of ${(d.total / 1048576).toFixed(0)} MB`);
+          setStatus(`Downloading the ${quality === 'high' ? 'high-quality ' : ''}model, one time only: ${(d.got / 1048576).toFixed(0)} of ${(d.total / 1048576).toFixed(0)} MB`);
         } else if (stage === 'prepare') {
           setBar(0);
           setStatus('Preparing the model…');
@@ -130,13 +163,15 @@ async function runSeparation(audio, signal) {
         }
       },
     });
+    separator = { model: q.model, sep };
   }
-  const sep = separator;
+  const { sep } = separator;
   setBar(0);
   setStatus('Splitting…');
   const t0 = performance.now();
   const result = await sep.separate(audio, {
     signal,
+    shifts: q.shifts,
     onProgress: (p) => {
       setBar(p.fraction);
       const part = `Part ${Math.min(p.segIdx, p.totalSegs)} of ${p.totalSegs}`;
@@ -149,8 +184,102 @@ async function runSeparation(audio, signal) {
 }
 
 async function dropSeparator() {
-  try { await separator?.unload(); } catch { /* already gone */ }
+  try { await separator?.sep.unload(); } catch { /* already gone */ }
   separator = null;
+}
+
+// ---- Your songs (saved on this device) -------------------------------------------
+
+function interleave(buffer) {
+  const L = buffer.getChannelData(0), R = buffer.numberOfChannels > 1 ? buffer.getChannelData(1) : L;
+  const out = new Float32Array(L.length * 2);
+  for (let i = 0, j = 0; i < L.length; i++, j += 2) { out[j] = L[i]; out[j + 1] = R[i]; }
+  return out;
+}
+
+async function remember(stems) {
+  savedNote.hidden = true;
+  try {
+    const packed = Object.fromEntries(Object.entries(stems).map(([k, v]) => [k, toInt16(v)]));
+    const original = toInt16(interleave(current.audio));
+    const bytes = original.byteLength + Object.values(packed).reduce((n, a) => n + a.byteLength, 0);
+    const now = Date.now();
+    await saveSong({ id: current.id, name: current.name, duration: current.audio.duration, quality: current.quality, quick: current.quick, created: current.created ?? now, updated: now, bytes, stems: packed, original });
+    current.created ??= now;
+    savedNote.textContent = 'Saved to Your songs on this device.';
+    savedNote.hidden = false;
+    refreshLibrary();
+  } catch (err) {
+    console.warn('Could not save the song:', err);
+    savedNote.textContent = 'This split couldn’t be saved on this device (it may be out of space). It will be gone when you leave the page.';
+    savedNote.hidden = false;
+  }
+}
+
+const fmtDate = (t) => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+const fmtMB = (b) => `${Math.max(1, Math.round(b / 1048576))} MB`;
+
+async function refreshLibrary() {
+  let songs = [];
+  try { songs = await listSongs(); } catch (err) { console.warn('Could not read saved songs:', err); }
+  libList.textContent = '';
+  for (const s of songs) {
+    const li = document.createElement('li');
+    li.className = 'lib-item';
+    li.innerHTML = `
+      <button class="lib-open"><span class="lib-name"></span><span class="lib-meta"></span></button>
+      <button class="btn btn-outline lib-go">Open</button>
+      <button class="btn lib-del"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 6h12M8 6V4h4v2M6 6l1 10h6l1-10"/></svg></button>`;
+    li.querySelector('.lib-name').textContent = s.name;
+    li.querySelector('.lib-meta').textContent = `${fmt(s.duration)}${s.quick ? ' (quick try)' : ''} · ${QUALITY[s.quality]?.label ?? 'Standard'} · ${fmtDate(s.updated)} · ${fmtMB(s.bytes)}`;
+    li.querySelector('.lib-del').setAttribute('aria-label', `Delete ${s.name}`);
+    li.querySelector('.lib-go').setAttribute('aria-label', `Open ${s.name}`);
+    const openIt = () => openSaved(s.id);
+    li.querySelector('.lib-open').onclick = openIt;
+    li.querySelector('.lib-go').onclick = openIt;
+    li.querySelector('.lib-del').onclick = async () => {
+      await deleteSong(s.id);
+      if (current?.id === s.id) current.created = undefined;
+      refreshLibrary();
+    };
+    libList.append(li);
+  }
+  libraryEl.hidden = views.pick.hidden || !songs.length;
+}
+
+async function openSaved(id) {
+  const s = await getSong(id);
+  if (!s) { refreshLibrary(); return; }
+  const original = toFloat32(s.original);
+  const audio = toAudioBuffer(original);
+  current = { id: s.id, name: s.name, audio, quality: s.quality, quick: s.quick, created: s.created, done: true };
+  const stems = Object.fromEntries(Object.entries(s.stems).map(([k, v]) => [k, toFloat32(v)]));
+  openMixer(stems);
+  statsEl.textContent = `Opened from Your songs. Split ${fmtDate(s.updated)}.`;
+  savedNote.hidden = true;
+}
+
+refreshLibrary();
+
+// ---- Quality ------------------------------------------------------------------
+
+qHighSize.textContent = `${Math.round(modelBytes('high') / 1048576)} MB`;
+qCareful.addEventListener('click', () => current && startSplit('careful'));
+qHigh.addEventListener('click', () => current && startSplit('high'));
+
+async function updateQuality() {
+  if (!current) return;
+  qNow.textContent = QUALITY[current.quality]?.label ?? 'Standard';
+  qCarefulBox.classList.toggle('is-current', current.quality === 'careful');
+  qHighBox.classList.toggle('is-current', current.quality === 'high');
+  qCareful.disabled = current.quality !== 'standard';
+  qCareful.textContent = current.quality === 'careful' ? 'Already split carefully' : 'Split more carefully';
+  const support = await highQualitySupport();
+  const saved = await isModelSaved('high');
+  qHigh.disabled = !support.ok || current.quality === 'high';
+  qHigh.textContent = current.quality === 'high' ? 'Already high quality' : saved ? 'Split with high quality' : 'Download and split';
+  qHighNote.hidden = support.ok;
+  qHighNote.textContent = support.reason || '';
 }
 
 // ---- Mixer ------------------------------------------------------------------
@@ -159,7 +288,8 @@ let player = null;
 let rows = [];      // { ink, el, lane: canvas, peaks, soloBtn, liftBtn, vol, out }
 let globalPeak = 1;
 
-function openMixer(stems, duration) {
+function openMixer(stems) {
+  const duration = current.audio.duration;
   player ??= new Player(updateMixer);
   const layers = INKS.filter((k) => stems[k.name]).map((k) => {
     const buffer = toAudioBuffer(stems[k.name]);
@@ -174,6 +304,7 @@ function openMixer(stems, duration) {
   tEnd.textContent = fmt(duration);
   show('mix');
   drawAll();
+  updateQuality();
 }
 
 function buildRows(layers, peaks) {

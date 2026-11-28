@@ -11,6 +11,13 @@ Free web app that splits a song into instrument tracks (drums, bass, vocals, gui
   - Build command: `npm install && npm run build`
   - Deploy command: `npx wrangler deploy`
 
+## Quality levels and saved songs
+
+- **Standard:** HTDemucs 6-stem, one pass.
+- **Careful:** same model, `shifts: 3` (three shifted passes averaged); about 3× the time, no download.
+- **High quality:** BS-RoFormer SW fp16 (351 MB), WebGPU only. Served from our Hugging Face repo if uploaded there, otherwise from unblend's copy at a fixed revision. Licence is unclear: the unblend model card says CC-BY-NC-SA-4.0, the library code marks it "unlicensed". Check before promoting it publicly.
+- **Your songs:** every split is saved in the browser (IndexedDB, 16-bit audio: the original plus six layers) and listed on the first screen.
+
 ## Notes
 
 - The GitHub account's "Cloudflare Workers and Pages" app must include this repo under Repository access, or pushes won't trigger builds.
