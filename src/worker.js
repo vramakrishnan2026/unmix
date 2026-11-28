@@ -21,8 +21,13 @@ function licenseLabel(u = '') {
   const m = u.match(/licenses\/([a-z-]+)\/([\d.]+)/);
   return m ? `CC ${m[1].toUpperCase()} ${m[2]}` : 'Creative Commons';
 }
+// Cache good answers briefly; never cache errors or empty lists.
 const json = (data, status = 200) => new Response(JSON.stringify(data), {
-  status, headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=600' },
+  status,
+  headers: {
+    'content-type': 'application/json',
+    'cache-control': status === 200 && (data.tracks?.length ?? 1) > 0 ? 'public, max-age=300' : 'no-store',
+  },
 });
 
 async function jamendo(url, env) {
