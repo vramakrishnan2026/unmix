@@ -183,3 +183,15 @@ main { flex: 1; padding-bottom: 24px; }
 #catMore { align-self: flex-start; }
 #credit a { color: inherit; }
 @media (min-width: 900px) { .catalogue { padding-top: 56px; } }
+
+/* Wide screens: Your songs beside the free songs, which fill the width */
+@media (min-width: 900px) {
+  .below { display: grid; grid-template-columns: minmax(260px, 1fr) minmax(0, 2.2fr); gap: 48px; align-items: start; }
+  .below:has(> .library[hidden]) { grid-template-columns: minmax(0, 1fr); }
+  .below .library, .below .catalogue { max-width: none; }
+  .library { position: sticky; top: 16px; }
+  .catalogue .fine { max-width: 40rem; }
+  .cat-search { max-width: 40rem; }
+  .cat-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); column-gap: 32px; border-top: 0; }
+  .cat-item { border-top: 1px solid var(--rule); border-bottom: 0; }
+}
