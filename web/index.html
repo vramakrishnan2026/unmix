@@ -113,9 +113,31 @@
     <footer class="mix-foot">
       <button id="downloadMobile" class="btn btn-outline btn-wide mobile-only">Download backing track</button>
       <p class="fine" id="hint">Drag across the waveform to set a loop. Tap a layer’s name for its volume.</p>
+      <p class="fine" id="credit" hidden></p>
       <p class="fine" id="stats"></p>
       <p class="fine" id="savedNote" hidden>Saved to Your songs on this device.</p>
     </footer>
+  </section>
+  <section id="catalogue" class="catalogue" aria-labelledby="catTitle">
+    <h2 id="catTitle">Or try a free song</h2>
+    <p class="fine">Creative Commons music from Jamendo that you’re free to practise with. Mostly independent artists; for anything else, choose your own file above.</p>
+    <form id="catForm" class="cat-search" role="search">
+      <input id="catQ" type="search" placeholder="Search songs, artists or styles" aria-label="Search free songs" autocomplete="off">
+      <button class="btn btn-primary" type="submit">Search</button>
+    </form>
+    <div id="catTags" class="chips" aria-label="Styles">
+      <button type="button" class="chip" data-tag="" aria-pressed="true">Popular</button>
+      <button type="button" class="chip" data-tag="pop" aria-pressed="false">Pop</button>
+      <button type="button" class="chip" data-tag="rock" aria-pressed="false">Rock</button>
+      <button type="button" class="chip" data-tag="acoustic" aria-pressed="false">Acoustic</button>
+      <button type="button" class="chip" data-tag="jazz" aria-pressed="false">Jazz</button>
+      <button type="button" class="chip" data-tag="funk" aria-pressed="false">Funk</button>
+      <button type="button" class="chip" data-tag="electronic" aria-pressed="false">Electronic</button>
+      <button type="button" class="chip" data-tag="world" aria-pressed="false">World</button>
+    </div>
+    <p id="catStatus" class="fine" aria-live="polite"></p>
+    <ul id="catList" class="cat-list"></ul>
+    <button id="catMore" class="btn btn-outline" hidden>Show more</button>
   </section>
 </main>
 

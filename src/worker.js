@@ -13,9 +13,74 @@ const FILES = {
   'bs_roformer_sw_fp16.onnx': [`${OURS}/bs_roformer_sw_fp16.onnx`, `${UNBLEND}/bs_roformer_sw_fp16.onnx`],
 };
 
+// Jamendo: free Creative Commons music. Only tracks Jamendo lets apps offer
+// for download, and never "No Derivatives" licences (splitting makes layers).
+const JAMENDO_API = 'https://api.jamendo.com/v3.0/tracks/';
+const usable = (t) => t.audiodownload_allowed && t.audiodownload && !/-nd[/-]|-nd$/.test(t.license_ccurl || '');
+function licenseLabel(u = '') {
+  const m = u.match(/licenses\/([a-z-]+)\/([\d.]+)/);
+  return m ? `CC ${m[1].toUpperCase()} ${m[2]}` : 'Creative Commons';
+}
+const json = (data, status = 200) => new Response(JSON.stringify(data), {
+  status, headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=600' },
+});
+
+async function jamendo(url, env) {
+  const id = env.JAMENDO_CLIENT_ID;
+  if (!id) return json({ error: 'Music catalogue is not set up.' }, 503);
+
+  if (url.pathname === '/jamendo/search') {
+    const q = (url.searchParams.get('q') || '').slice(0, 80);
+    const tag = (url.searchParams.get('tag') || '').replace(/[^a-z0-9]/gi, '').slice(0, 30);
+    const offset = Math.max(0, Math.min(1000, Number(url.searchParams.get('offset')) || 0));
+    const p = new URLSearchParams({ client_id: id, format: 'json', limit: '40', offset: String(offset), include: 'licenses', audiodlformat: 'mp32', imagesize: '100' });
+    if (q) { p.set('search', q); p.set('boost', 'popularity_month'); }
+    else if (tag) { p.set('tags', tag); p.set('order', 'popularity_month'); }
+    else p.set('order', 'popularity_month');
+    const res = await fetch(JAMENDO_API + '?' + p);
+    if (!res.ok) return json({ error: `Jamendo is not answering (HTTP ${res.status}).` }, 502);
+    const data = await res.json();
+    const tracks = (data.results || []).filter(usable).slice(0, 20).map((t) => ({
+      id: t.id, name: t.name, artist: t.artist_name, duration: t.duration,
+      image: t.image ? `/jamendo/img?u=${encodeURIComponent(t.image)}` : '',
+      license: licenseLabel(t.license_ccurl), licenseUrl: t.license_ccurl, page: t.shareurl,
+    }));
+    return json({ tracks, more: (data.results || []).length === 40 });
+  }
+
+  const audio = url.pathname.match(/^\/jamendo\/audio\/(\d+)$/);
+  if (audio) {
+    const p = new URLSearchParams({ client_id: id, format: 'json', id: audio[1], include: 'licenses', audiodlformat: 'mp32' });
+    const meta = await (await fetch(JAMENDO_API + '?' + p)).json();
+    const t = meta.results?.[0];
+    if (!t || !usable(t)) return json({ error: 'This track can’t be used in Unmix.' }, 404);
+    const file = await fetch(t.audiodownload);
+    if (!file.ok) return json({ error: `Couldn’t get the track (HTTP ${file.status}).` }, 502);
+    const headers = new Headers({ 'content-type': 'audio/mpeg', 'cache-control': 'public, max-age=86400' });
+    const len = file.headers.get('content-length');
+    if (len) headers.set('content-length', len);
+    return new Response(file.body, { status: 200, headers });
+  }
+
+  if (url.pathname === '/jamendo/img') {
+    let u;
+    try { u = new URL(url.searchParams.get('u')); } catch { return new Response('Bad image', { status: 400 }); }
+    if (u.protocol !== 'https:' || !/(^|\.)jamendo\.com$/.test(u.hostname)) return new Response('Not allowed', { status: 403 });
+    const img = await fetch(u);
+    return new Response(img.body, { status: img.status, headers: { 'content-type': img.headers.get('content-type') || 'image/jpeg', 'cache-control': 'public, max-age=604800' } });
+  }
+
+  return new Response('Not found', { status: 404 });
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+
+    if (url.pathname.startsWith('/jamendo/')) {
+      if (request.method !== 'GET') return new Response('Method not allowed', { status: 405 });
+      return jamendo(url, env);
+    }
 
     if (url.pathname.startsWith('/hf/')) {
       if (request.method !== 'GET' && request.method !== 'HEAD') {

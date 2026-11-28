@@ -18,6 +18,10 @@ Free web app that splits a song into instrument tracks (drums, bass, vocals, gui
 - **High quality:** BS-RoFormer SW fp16 (351 MB), WebGPU only. Served from our Hugging Face repo if uploaded there, otherwise from unblend's copy at a fixed revision. Licence is unclear: the unblend model card says CC-BY-NC-SA-4.0, the library code marks it "unlicensed". Check before promoting it publicly.
 - **Your songs:** every split is saved in the browser (IndexedDB, 16-bit audio: the original plus six layers) and listed on the first screen.
 
+## Free songs (Jamendo)
+
+The first screen lists Creative Commons tracks from Jamendo (app "Unmix", non-commercial, Client ID in `wrangler.jsonc` vars). The Worker proxies `/jamendo/search`, `/jamendo/audio/<id>` and `/jamendo/img`, and only passes on tracks with `audiodownload_allowed` and without a No-Derivatives licence. The mixer credits title, artist, licence and Jamendo for these songs. The client secret is not used and must not be committed.
+
 ## Notes
 
 - The GitHub account's "Cloudflare Workers and Pages" app must include this repo under Repository access, or pushes won't trigger builds.

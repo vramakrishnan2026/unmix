@@ -28,6 +28,7 @@ const downloadBtns = [$('download'), $('downloadMobile')];
 const libraryEl = $('library'), libList = $('libList'), savedNote = $('savedNote');
 const qNow = $('qNow'), qCareful = $('qCareful'), qHigh = $('qHigh'), qHighNote = $('qHighNote'), qHighSize = $('qHighSize');
 const qCarefulBox = $('qCarefulBox'), qHighBox = $('qHighBox');
+const catalogueEl = $('catalogue'), catForm = $('catForm'), catQ = $('catQ'), catTags = $('catTags'), catList = $('catList'), catMore = $('catMore'), catStatus = $('catStatus'), creditEl = $('credit');
 
 const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const prettyName = (file) => file.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').trim() || 'Your song';
@@ -36,6 +37,7 @@ function show(view) {
   for (const [k, el] of Object.entries(views)) el.hidden = k !== view;
   newSongBtn.hidden = view === 'pick';
   libraryEl.hidden = view !== 'pick' || !libList.children.length;
+  catalogueEl.hidden = view !== 'pick';
   window.scrollTo(0, 0);
 }
 
@@ -60,27 +62,33 @@ function setStatus(text, isError = false) {
   splitStatus.classList.toggle('error', isError);
 }
 
-fileInput.addEventListener('change', async () => {
+fileInput.addEventListener('change', () => {
   const file = fileInput.files[0];
   fileInput.value = ''; // picking the same file again still fires 'change'
-  if (!file) return;
+  if (file) loadSong(() => Promise.resolve(file), prettyName(file), null);
+});
+
+/** Read a song (getFile returns a File/Blob), then split it at standard quality. */
+async function loadSong(getFile, name, credit) {
   player?.pause();
   show('split');
-  splitTitle.textContent = `Splitting ${prettyName(file)}`;
+  splitTitle.textContent = `Splitting ${name}`;
   setBar(0);
-  setStatus('Reading the song…');
+  setStatus(credit ? 'Getting the song from Jamendo…' : 'Reading the song…');
   splitNote.hidden = true;
   retryBtn.hidden = true;
   cancelBtn.textContent = 'Cancel';
   try {
+    const file = await getFile();
+    setStatus('Reading the song…');
     const audio = await decodeFile(file, quickBox.checked ? QUICK_SECONDS : 0);
-    current = { id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, name: prettyName(file), audio, quick: quickBox.checked, quality: 'standard', done: false };
+    current = { id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, name, credit, audio, quick: quickBox.checked, quality: 'standard', done: false };
     startSplit('standard');
   } catch (err) {
     setStatus(err?.message || String(err), true);
     cancelBtn.textContent = 'Back';
   }
-});
+}
 retryBtn.addEventListener('click', () => current && startSplit(current.retryQuality || 'standard'));
 cancelBtn.addEventListener('click', () => {
   if (abort) abort.abort();
@@ -204,7 +212,7 @@ async function remember(stems) {
     const original = toInt16(interleave(current.audio));
     const bytes = original.byteLength + Object.values(packed).reduce((n, a) => n + a.byteLength, 0);
     const now = Date.now();
-    await saveSong({ id: current.id, name: current.name, duration: current.audio.duration, quality: current.quality, quick: current.quick, created: current.created ?? now, updated: now, bytes, stems: packed, original });
+    await saveSong({ id: current.id, name: current.name, credit: current.credit ?? null, duration: current.audio.duration, quality: current.quality, quick: current.quick, created: current.created ?? now, updated: now, bytes, stems: packed, original });
     current.created ??= now;
     savedNote.textContent = 'Saved to Your songs on this device.';
     savedNote.hidden = false;
@@ -252,7 +260,7 @@ async function openSaved(id) {
   if (!s) { refreshLibrary(); return; }
   const original = toFloat32(s.original);
   const audio = toAudioBuffer(original);
-  current = { id: s.id, name: s.name, audio, quality: s.quality, quick: s.quick, created: s.created, done: true };
+  current = { id: s.id, name: s.name, credit: s.credit ?? null, audio, quality: s.quality, quick: s.quick, created: s.created, done: true };
   const stems = Object.fromEntries(Object.entries(s.stems).map(([k, v]) => [k, toFloat32(v)]));
   openMixer(stems);
   statsEl.textContent = `Opened from Your songs. Split ${fmtDate(s.updated)}.`;
@@ -260,6 +268,70 @@ async function openSaved(id) {
 }
 
 refreshLibrary();
+
+// ---- Free songs from Jamendo -------------------------------------------------
+
+let catQuery = { q: '', tag: '' }, catOffset = 0;
+
+async function loadCatalogue(append = false) {
+  if (!append) { catOffset = 0; catList.textContent = ''; }
+  catMore.hidden = true;
+  catStatus.textContent = append ? '' : 'Loading songs…';
+  try {
+    const p = new URLSearchParams({ offset: String(catOffset) });
+    if (catQuery.q) p.set('q', catQuery.q);
+    if (catQuery.tag) p.set('tag', catQuery.tag);
+    const res = await fetch(`/jamendo/search?${p}`);
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    for (const t of data.tracks) catList.append(trackItem(t));
+    catOffset += 40;
+    catMore.hidden = !data.more;
+    catStatus.textContent = catList.children.length ? '' : (catQuery.q ? `No free songs found for “${catQuery.q}”. Try another word, or choose your own file above.` : 'No songs here right now.');
+  } catch (err) {
+    catStatus.textContent = `Couldn’t load free songs: ${err.message}. Choosing your own file still works.`;
+  }
+}
+
+function trackItem(t) {
+  const li = document.createElement('li');
+  li.className = 'cat-item';
+  li.innerHTML = `${t.image ? '<img alt="" loading="lazy">' : '<span class="noimg"></span>'}
+    <span class="cat-text"><span class="cat-name"></span><span class="cat-meta"></span></span>
+    <button class="btn btn-outline">Split</button>`;
+  if (t.image) li.querySelector('img').src = t.image;
+  li.querySelector('.cat-name').textContent = t.name;
+  li.querySelector('.cat-meta').textContent = `${t.artist} · ${fmt(t.duration)} · ${t.license}`;
+  const btn = li.querySelector('button');
+  btn.setAttribute('aria-label', `Split ${t.name} by ${t.artist}`);
+  btn.onclick = () => loadSong(async () => {
+    const res = await fetch(`/jamendo/audio/${t.id}`);
+    if (!res.ok) {
+      let msg = `HTTP ${res.status}`;
+      try { msg = (await res.json()).error || msg; } catch { /* not JSON */ }
+      throw new Error(`Couldn’t get this song: ${msg}`);
+    }
+    return res.blob();
+  }, `${t.name} – ${t.artist}`, { title: t.name, artist: t.artist, license: t.license, licenseUrl: t.licenseUrl, page: t.page });
+  return li;
+}
+
+catForm.addEventListener('submit', (e) => {
+  e.preventDefault();
+  catQuery = { q: catQ.value.trim(), tag: '' };
+  catTags.querySelectorAll('.chip').forEach((c) => c.setAttribute('aria-pressed', 'false'));
+  loadCatalogue();
+});
+catTags.addEventListener('click', (e) => {
+  const chip = e.target.closest('.chip');
+  if (!chip) return;
+  catTags.querySelectorAll('.chip').forEach((c) => c.setAttribute('aria-pressed', String(c === chip)));
+  catQ.value = '';
+  catQuery = { q: '', tag: chip.dataset.tag };
+  loadCatalogue();
+});
+catMore.addEventListener('click', () => loadCatalogue(true));
+loadCatalogue();
 
 // ---- Quality ------------------------------------------------------------------
 
@@ -305,6 +377,16 @@ function openMixer(stems) {
   show('mix');
   drawAll();
   updateQuality();
+  showCredit();
+}
+
+function showCredit() {
+  const c = current?.credit;
+  creditEl.hidden = !c;
+  if (!c) return;
+  creditEl.textContent = '';
+  const a = (href, text) => Object.assign(document.createElement('a'), { href, textContent: text, target: '_blank', rel: 'noopener' });
+  creditEl.append('“', a(c.page, c.title), '” by ', c.artist, ', ', a(c.licenseUrl, c.license), ', from Jamendo.');
 }
 
 function buildRows(layers, peaks) {

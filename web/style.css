@@ -164,3 +164,22 @@ main { flex: 1; padding-bottom: 24px; }
 .q-opt.is-current { border-color: var(--ink); }
 @media (min-width: 700px) { .q-options { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (min-width: 900px) { .library { padding-top: 56px; } }
+
+/* Free songs (Jamendo) */
+.catalogue { display: flex; flex-direction: column; gap: 12px; padding-top: 40px; max-width: 40rem; }
+.catalogue h2 { margin: 0; font-weight: 900; font-stretch: 112%; font-size: 22px; line-height: 1.15; }
+.cat-search { display: flex; gap: 8px; }
+.cat-search input { flex: 1; min-width: 0; min-height: 44px; padding: 0 16px; border: 1.5px solid var(--ink); border-radius: 22px; background: #FBFAF6; font: inherit; color: var(--ink); }
+.chips { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }
+.chip { flex: none; min-height: 36px; padding: 0 14px; border-radius: 18px; border: 1.5px solid var(--rule); background: transparent; font-size: 14px; font-weight: 600; }
+.chip[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.cat-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--rule); }
+.cat-item { display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--rule); }
+.cat-item img, .cat-item .noimg { width: 48px; height: 48px; border-radius: 8px; object-fit: cover; background: #E0DDD4; }
+.cat-text { min-width: 0; }
+.cat-name { display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cat-meta { display: block; font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cat-item .btn { min-height: 40px; padding: 0 16px; font-size: 14px; }
+#catMore { align-self: flex-start; }
+#credit a { color: inherit; }
+@media (min-width: 900px) { .catalogue { padding-top: 56px; } }

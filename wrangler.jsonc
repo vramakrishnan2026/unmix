@@ -5,6 +5,11 @@
   "name": "unmix",
   "main": "src/worker.js",
   "compatibility_date": "2026-11-01",
+  // Jamendo app "Unmix" (non-commercial, read only). The Client ID is public;
+  // the client secret is not needed and must not be stored here.
+  "vars": {
+    "JAMENDO_CLIENT_ID": "17c75534"
+  },
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS"
