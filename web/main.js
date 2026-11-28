@@ -69,13 +69,34 @@ async function getModelBlobUrl() {
   return URL.createObjectURL(blob);
 }
 
+// HTDemucs 6-stem binds a ~231 MB GPU buffer (seen on a phone:
+// "Binding size (231211008) … larger than the maximum storage buffer binding
+// size (134217728)"). Phones often allow only 128 MB, and unblend doesn't
+// check, so we decide up front and use the CPU (WebAssembly) there.
+const GPU_BUFFER_NEEDED = 231211008;
+let forceCpu = false;
+
+async function gpuCanRunModel() {
+  try {
+    if (!navigator.gpu) return false;
+    const adapter = await navigator.gpu.requestAdapter();
+    return !!adapter && adapter.limits.maxStorageBufferBindingSize >= GPU_BUFFER_NEEDED;
+  } catch {
+    return false;
+  }
+}
+
 async function ensureSeparator() {
   if (separator) return separator;
+  const backend = !forceCpu && await gpuCanRunModel() ? 'webgpu' : 'wasm';
   const url = await getModelBlobUrl();
   try {
-    setStatus('Preparing the model…');
+    setStatus(backend === 'webgpu'
+      ? 'Preparing the model…'
+      : 'Preparing the model… (this device’s graphics chip can’t run it, so it will use the slower CPU mode)');
     bar.removeAttribute('value'); // indeterminate while ORT compiles
     separator = await Separator.load(MODEL, {
+      backend,
       precision: PRECISION,
       modelUrl: url,
       wasmPaths: ORT_WASM,
@@ -85,6 +106,8 @@ async function ensureSeparator() {
   }
   return separator;
 }
+
+const isGpuError = (err) => /webgpu/i.test(String(err?.message || err));
 
 // ---- Audio in -------------------------------------------------------------
 async function decodeFile(file, quick) {
@@ -125,20 +148,36 @@ goBtn.addEventListener('click', async () => {
   bar.value = 0;
   stopPlayback();
   try {
-    const sep = await ensureSeparator();
-
     setStatus('Reading the song…');
     const audio = await decodeFile(file, quickBox.checked);
 
-    setStatus('Splitting…');
-    bar.value = 0;
+    const run = async () => {
+      const sep = await ensureSeparator();
+      setStatus('Splitting…');
+      bar.value = 0;
+      const mode = sep.backend === 'webgpu' ? '' : ' – CPU mode, this can take a few minutes';
+      return sep.separate(audio, {
+        onProgress: (p) => {
+          bar.value = p.fraction;
+          setStatus(`Splitting: part ${Math.min(p.segIdx, p.totalSegs)} of ${p.totalSegs} (${Math.round(p.fraction * 100)}%)${mode}`);
+        },
+      });
+    };
+
     const t0 = performance.now();
-    const result = await sep.separate(audio, {
-      onProgress: (p) => {
-        bar.value = p.fraction;
-        setStatus(`Splitting: part ${Math.min(p.segIdx, p.totalSegs)} of ${p.totalSegs} (${Math.round(p.fraction * 100)}%)`);
-      },
-    });
+    let result;
+    try {
+      result = await run();
+    } catch (err) {
+      // A graphics-chip failure invalidates the separator; retry once on the CPU.
+      if (!isGpuError(err) || forceCpu) throw err;
+      console.warn('WebGPU failed, retrying on CPU:', err);
+      try { await separator?.unload(); } catch { /* ignore */ }
+      separator = null;
+      forceCpu = true;
+      result = await run();
+    }
+    const sep = separator;
     const secs = ((performance.now() - t0) / 1000).toFixed(1);
 
     buildMixer(result.stems);
