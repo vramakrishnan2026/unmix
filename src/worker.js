@@ -45,12 +45,15 @@ async function jamendo(url, env) {
     const res = await fetch(JAMENDO_API + '?' + p);
     if (!res.ok) return json({ error: `Jamendo is not answering (HTTP ${res.status}).` }, 502);
     const data = await res.json();
+    if (data.headers && data.headers.status !== 'success') {
+      return json({ error: `Jamendo said: ${data.headers.error_message || data.headers.status} (code ${data.headers.code})` }, 502);
+    }
     const tracks = (data.results || []).filter(usable).slice(0, 20).map((t) => ({
       id: t.id, name: t.name, artist: t.artist_name, duration: t.duration,
       image: t.image ? `/jamendo/img?u=${encodeURIComponent(t.image)}` : '',
       license: licenseLabel(t.license_ccurl), licenseUrl: t.license_ccurl, page: t.shareurl,
     }));
-    return json({ tracks, more: (data.results || []).length === 40 });
+    return json({ tracks, more: (data.results || []).length === 40, found: (data.results || []).length, jamendo: data.headers });
   }
 
   const audio = url.pathname.match(/^\/jamendo\/audio\/(\d+)$/);
