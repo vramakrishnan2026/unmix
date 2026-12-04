@@ -1,0 +1,25 @@
+:root {
+  color-scheme: light;
+  font-family: Arial, Helvetica, sans-serif;
+  color: #252522;
+  background: #f2f1ec;
+}
+* { box-sizing: border-box; }
+body { width: 320px; margin: 0; }
+main { padding: 20px; }
+.brand { display: flex; align-items: center; gap: 8px; font-size: 25px; font-weight: 800; letter-spacing: -1.5px; }
+.mark { height: 25px; display: flex; align-items: end; gap: 2px; }
+.mark i { display: block; width: 4px; border-radius: 4px; }
+.mark i:nth-child(1) { height: 18px; background: #0078bf; }
+.mark i:nth-child(2) { height: 23px; background: #ff48b0; }
+.mark i:nth-child(3) { height: 20px; background: #00a95c; }
+.mark i:nth-child(4) { height: 16px; background: #ff6c2f; }
+.tag { margin-left: auto; font-size: 8px; letter-spacing: 1px; color: #77766f; font-weight: 700; }
+.source { margin: 22px 0 16px; padding: 14px; background: #fffefa; border: 1px solid #deddd5; border-radius: 10px; min-height: 100px; }
+.eyebrow { margin: 0 0 8px; color: #77766f; font-size: 9px; font-weight: 700; letter-spacing: 1.2px; }
+.source-name { margin: 0; font-size: 14px; font-weight: 700; line-height: 1.4; overflow-wrap: anywhere; }
+.source-note { margin: 7px 0 0; color: #696860; font-size: 11px; line-height: 1.45; }
+.primary { width: 100%; padding: 13px 16px; border: 0; border-radius: 8px; color: white; background: #252522; font-size: 13px; font-weight: 700; cursor: pointer; }
+.primary:hover { background: #41413b; }
+.primary span { float: right; font-size: 16px; }
+.foot { margin: 13px 2px 0; color: #77766f; font-size: 10px; line-height: 1.5; }
