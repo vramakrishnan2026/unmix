@@ -11,6 +11,14 @@ Free web app that splits a song into instrument tracks (drums, bass, vocals, gui
   - Build command: `npm install && npm run build`
   - Deploy command: `npx wrangler deploy`
 
+## Chrome extension (private preview)
+
+A Manifest V3 extension lives in `extension/`. It opens the existing Unmix app in a normal browser tab, so the six-stem engine, WebGPU/WASM runtime, model cache, IndexedDB song library, mixer and chord workflow remain in the same top-level browser environment as the existing web app.
+
+The popup detects YouTube page metadata (title, URL and video ID) and passes that metadata to the app when opening it. The provider adapter is isolated in `extension/providers/youtube.js` for a future authorised integration. It is metadata-only: it does not download, capture, intercept or process YouTube audio. The extension requests only the `activeTab` permission and does not inject scripts into pages.
+
+See [extension/README.md](extension/README.md) for unpacked installation instructions. The existing PWA is unchanged.
+
 ## Quality levels and saved songs
 
 - **Standard:** HTDemucs 6-stem, one pass.
