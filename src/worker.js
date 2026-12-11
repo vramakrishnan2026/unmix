@@ -100,6 +100,7 @@ export default {
       : p.startsWith('/jamendo/') ? `jamendo:${p.split('/')[2] || ''}`
       : p === '/api/event' ? 'event'
       : p === '/api/lyrics' ? 'lyrics'
+      : p === '/api/romanize' ? 'romanize'
       : p.startsWith('/admin') ? 'admin' : 'other';
     const sent = /^(hf|jamendo:audio)/.test(name) ? Number(res.headers.get('content-length')) || 0 : 0;
     ctx.waitUntil(countRequest(env, name.slice(0, 60), sent));
@@ -116,6 +117,10 @@ async function route(request, env, ctx, url) {
     if (url.pathname === '/api/lyrics') {
       if (request.method !== 'POST') return new Response('Method not allowed', { status: 405 });
       return lyrics(request, env, url);
+    }
+    if (url.pathname === '/api/romanize') {
+      if (request.method !== 'POST') return new Response('Method not allowed', { status: 405 });
+      return romanize(request, env, url);
     }
     if (url.pathname === '/admin' || url.pathname.startsWith('/admin/')) return admin(request, env, url);
 
@@ -169,11 +174,14 @@ async function lyrics(request, env, url) {
   if (!audio || audio.length > LYRICS_MAX_B64 || !/^[A-Za-z0-9+/=]+$/.test(audio.slice(0, 64))) {
     return json({ error: 'Send the audio as base64 text.' }, 400);
   }
+  // ?lang=hi keeps every piece of one song in one language (and one script).
+  const lang = /^[a-z]{2,3}$/.test(url.searchParams.get('lang') || '') ? url.searchParams.get('lang') : undefined;
   let out;
   try {
     out = await env.AI.run(LYRICS_MODEL, {
       audio,
       task: 'transcribe',
+      ...(lang ? { language: lang } : {}),
       vad_filter: true,                  // skip stretches with no singing
       condition_on_previous_text: false, // stops one misheard line repeating
       hallucination_silence_threshold: 2,
@@ -201,4 +209,51 @@ export function whisperLines(out) {
     }
   }
   return lines;
+}
+
+// Lyrics in English letters: lines written in another script (Hindi in
+// Devanagari, Urdu, Tamil…) are rewritten the way people type them in chats,
+// e.g. "pehla nasha pehla khumaar". Only text is sent, never audio, and
+// nothing is stored. Words are not translated.
+const ROMANIZE_MODEL = '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
+const ROMANIZE_SYSTEM = [
+  'You transliterate song lyrics into the Latin alphabet, the way Indian listeners type lyrics in chats and on YouTube',
+  '(for example "पहला नशा पहला खुमार" becomes "pehla nasha pehla khumaar", "دل بے قرار" becomes "dil beqaraar").',
+  'Never translate: keep every word, only change the letters. Lines already in Latin letters stay as they are.',
+  'Use simple spelling without accents or diacritics. Reply with only a JSON array of strings: exactly one string per',
+  'input line, in the same order.',
+].join(' ');
+async function romanize(request, env, url) {
+  if (!env.AI) return json({ error: 'Lyrics aren’t switched on for this site.' }, 503);
+  const origin = request.headers.get('origin');
+  if (origin && origin !== url.origin) return json({ error: 'Forbidden' }, 403);
+  const body = await request.json().catch(() => null);
+  const lines = body?.lines;
+  if (!Array.isArray(lines) || !lines.length || lines.length > 80 || lines.some((l) => typeof l !== 'string' || l.length > 400)) {
+    return json({ error: 'Send up to 80 lines of text.' }, 400);
+  }
+  let out;
+  try {
+    out = await env.AI.run(ROMANIZE_MODEL, {
+      messages: [{ role: 'system', content: ROMANIZE_SYSTEM }, { role: 'user', content: JSON.stringify(lines) }],
+      max_tokens: 4096,
+      temperature: 0,
+    });
+  } catch (err) {
+    return json({ error: `The lyrics AI failed: ${String(err?.message || err).slice(0, 200)}` }, 502);
+  }
+  const result = parseLines(out?.response, lines.length);
+  if (!result) return json({ error: 'The lyrics AI gave an answer that didn’t fit the lines.' }, 502);
+  return json({ lines: result });
+}
+
+/** The model's answer → exactly n strings, or null. */
+export function parseLines(response, n) {
+  let arr = Array.isArray(response) ? response : null;
+  if (!arr && typeof response === 'string') {
+    const m = response.match(/\[[\s\S]*\]/);
+    try { arr = m ? JSON.parse(m[0]) : null; } catch { arr = null; }
+  }
+  if (!Array.isArray(arr) || arr.length !== n || arr.some((x) => typeof x !== 'string')) return null;
+  return arr.map((x) => x.replace(/\s+/g, ' ').trim());
 }

@@ -1,6 +1,6 @@
 import { loadSeparator, isGpuError, QUALITY, modelBytes, highQualitySupport, isModelSaved } from './model.js';
 import { saveSong, listSongs, getSong, deleteSong, toInt16, toFloat32, saveChords, saveLyrics } from './library.js';
-import { fetchLyrics, lrcFile } from './lyrics.js';
+import { fetchLyrics, lrcFile, needsEnglishLetters, toEnglishLetters } from './lyrics.js';
 import { suggestChords, tidyChordName, chordSheet, chordLabel, CHORD_STYLES, NO_CHORD } from './chords.js';
 import { decodeFile, toAudioBuffer, computePeaks, renderMixToWav, SAMPLE_RATE } from './audio.js';
 import { Player } from './player.js';
@@ -916,6 +916,29 @@ function renderLyrics(keepStatus = false) {
   });
   lyricKey = '';
   updateLyricsNow();
+  if (lines?.length && !busy && needsEnglishLetters(lines)) convertSavedLyrics(current);
+}
+
+// Lyrics saved before they came in English letters (or where the AI step
+// failed) are converted when the song is opened: only the text is sent.
+let converting = null;
+async function convertSavedLyrics(song) {
+  if (converting === song) return;
+  converting = song;
+  lyStatus.textContent = 'Writing the lyrics in English letters…';
+  try {
+    const r = await toEnglishLetters(song.lyrics.lines);
+    song.lyrics = { ...song.lyrics, lines: r.lines, romanized: r.romanized };
+    saveLyrics(song.id, song.lyrics).catch((err) => console.warn('Could not save lyrics:', err));
+  } catch (err) {
+    console.warn('Could not convert lyrics:', err);
+  } finally {
+    if (current === song) {
+      renderLyrics();
+      // Still not all English letters (e.g. a script only the AI can read): stop retrying this time.
+      converting = song;
+    }
+  }
 }
 
 function updateLyricsNow() {
@@ -952,7 +975,7 @@ async function getLyrics() {
       onProgress: (p) => { if (current === song) lyStatus.textContent = `Writing down the lyrics… ${Math.round(p * 100)}%`; },
     });
     if (current !== song) return;
-    song.lyrics = { lines: r.lines, language: r.language, made: Date.now() };
+    song.lyrics = { lines: r.lines, language: r.language, romanized: r.romanized, made: Date.now() };
     saveLyrics(song.id, song.lyrics).catch((err) => console.warn('Could not save lyrics:', err));
     track('lyrics_done', { lines: r.lines.length, language: r.language, sentSec: r.sentSeconds, tookSec: Math.round((performance.now() - t0) / 1000), audioSec: song.audio.duration });
     lyStatus.textContent = r.lines.length ? LY_TAP : 'No words found in the singing.';
