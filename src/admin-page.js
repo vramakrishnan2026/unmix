@@ -129,7 +129,7 @@ const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.crea
 const NAMES = {
   standard: 'Standard', careful: 'More careful', high: 'High quality', webgpu: 'Graphics chip', wasm: 'CPU',
   file: 'Own file', jamendo: 'Jamendo', phone: 'Phone', desktop: 'Laptop or desktop', tablet: 'Tablet',
-  split_fail: 'Split failed', chords_fail: 'Chords failed',
+  split_fail: 'Split failed', chords_fail: 'Chords failed', lyrics_done: 'Lyrics', lyrics_fail: 'Lyrics failed',
 };
 const label = (k) => (k == null || k === '' ? 'Unknown' : NAMES[k] || String(k));
 const ROUTES = { 'hf:htdemucs_6s_fp16.onnx': 'Standard model download', 'hf:bs_roformer_sw_fp16.onnx': 'High-quality model download',

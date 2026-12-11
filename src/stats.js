@@ -13,7 +13,7 @@ const KEEP_DAYS = 180;
 const EVENT_TYPES = new Set([
   'visit', 'split_start', 'split_done', 'split_fail', 'split_cancel',
   'chords_done', 'chords_fail', 'chord_edit', 'download', 'sheet_download',
-  'open_saved', 'jamendo_search', 'storage',
+  'open_saved', 'jamendo_search', 'storage', 'lyrics_done', 'lyrics_fail',
 ]);
 
 const day = (ms = Date.now()) => new Date(ms).toISOString().slice(0, 10);

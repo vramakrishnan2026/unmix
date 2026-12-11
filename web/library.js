@@ -56,6 +56,15 @@ export async function listSongs() {
 export const getSong = (id) => run('readonly', (s) => s.get(id));
 export const deleteSong = (id) => run('readwrite', (s) => s.delete(id));
 
+/** Store the lyrics on a saved song (no-op if the song isn't saved). */
+export async function saveLyrics(id, lyrics) {
+  await run('readwrite', (s) => {
+    const req = s.get(id);
+    req.onsuccess = () => { if (req.result) s.put({ ...req.result, lyrics }); };
+    return req;
+  });
+}
+
 /** Store the chord list on a saved song (no-op if the song isn't saved). */
 export async function saveChords(id, chords) {
   await run('readwrite', (s) => {

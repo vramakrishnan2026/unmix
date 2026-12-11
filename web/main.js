@@ -1,5 +1,6 @@
 import { loadSeparator, isGpuError, QUALITY, modelBytes, highQualitySupport, isModelSaved } from './model.js';
-import { saveSong, listSongs, getSong, deleteSong, toInt16, toFloat32, saveChords } from './library.js';
+import { saveSong, listSongs, getSong, deleteSong, toInt16, toFloat32, saveChords, saveLyrics } from './library.js';
+import { fetchLyrics, lrcFile } from './lyrics.js';
 import { suggestChords, tidyChordName, chordSheet, chordLabel, CHORD_STYLES, NO_CHORD } from './chords.js';
 import { decodeFile, toAudioBuffer, computePeaks, renderMixToWav, SAMPLE_RATE } from './audio.js';
 import { Player } from './player.js';
@@ -223,7 +224,7 @@ async function remember(stems) {
     const original = toInt16(interleave(current.audio));
     const bytes = original.byteLength + Object.values(packed).reduce((n, a) => n + a.byteLength, 0);
     const now = Date.now();
-    await saveSong({ id: current.id, name: current.name, credit: current.credit ?? null, duration: current.audio.duration, quality: current.quality, quick: current.quick, created: current.created ?? now, updated: now, bytes, stems: packed, original, chords: current.chords ?? null });
+    await saveSong({ id: current.id, name: current.name, credit: current.credit ?? null, duration: current.audio.duration, quality: current.quality, quick: current.quick, created: current.created ?? now, updated: now, bytes, stems: packed, original, chords: current.chords ?? null, lyrics: current.lyrics ?? null });
     current.created ??= now;
     savedNote.textContent = 'Saved to Your songs on this device.';
     savedNote.hidden = false;
@@ -272,7 +273,7 @@ async function openSaved(id) {
   if (!s) { refreshLibrary(); return; }
   const original = toFloat32(s.original);
   const audio = toAudioBuffer(original);
-  current = { id: s.id, name: s.name, credit: s.credit ?? null, audio, quality: s.quality, quick: s.quick, created: s.created, done: true, chords: s.chords ?? null };
+  current = { id: s.id, name: s.name, credit: s.credit ?? null, audio, quality: s.quality, quick: s.quick, created: s.created, done: true, chords: s.chords ?? null, lyrics: s.lyrics ?? null };
   const stems = Object.fromEntries(Object.entries(s.stems).map(([k, v]) => [k, toFloat32(v)]));
   openMixer(stems);
   statsEl.textContent = `Opened from Your songs. Split ${fmtDate(s.updated)}.`;
@@ -408,6 +409,7 @@ function openMixer(stems) {
   updateQuality();
   showCredit();
   openChords();
+  openLyrics();
 }
 
 function showCredit() {
@@ -561,6 +563,7 @@ function updateOverlays() {
   }
   tNow.textContent = fmt(player.position());
   updateChordNow();
+  updateLyricsNow();
 }
 
 // Everything that depends on player state.
@@ -875,3 +878,97 @@ function downloadSheet() {
 }
 chSheet.addEventListener('click', () => { track('sheet_download', { chordStyle }); downloadSheet(); });
 showChordStyle();
+
+// ---------- Lyrics: written down by Whisper on Cloudflare, only when asked.
+const lyStatus = $('lyStatus'), lyNow = $('lyNow'), lyCur = $('lyCur'), lyNext = $('lyNext'), lyList = $('lyList');
+const lyGet = $('lyGet'), lyStop = $('lyStop'), lyLrc = $('lyLrc');
+const LY_HELP = lyStatus.textContent;
+const LY_TAP = 'Written down by AI, so some words may be wrong. Tap a line to jump there.';
+let lyricsAbort = null, lyricKey = '';
+
+function openLyrics() {
+  lyricsAbort?.abort();
+  lyricsAbort = null;
+  renderLyrics();
+}
+
+function renderLyrics(keepStatus = false) {
+  const lines = current?.lyrics?.lines;
+  const busy = !!lyricsAbort;
+  lyGet.hidden = busy;
+  lyStop.hidden = !busy;
+  lyGet.textContent = lines ? 'Get lyrics again' : 'Get lyrics';
+  lyLrc.hidden = !lines?.length;
+  if (!keepStatus && !busy) lyStatus.textContent = lines ? (lines.length ? LY_TAP : 'No words found in the singing.') : LY_HELP;
+  lyList.textContent = '';
+  (lines || []).forEach((l) => {
+    const li = document.createElement('li');
+    const b = document.createElement('button');
+    b.innerHTML = '<small></small><span></span>';
+    b.querySelector('small').textContent = fmt(l.t);
+    b.querySelector('span').textContent = l.text;
+    b.onclick = () => player?.seek(l.t);
+    li.append(b);
+    lyList.append(li);
+  });
+  lyricKey = '';
+  updateLyricsNow();
+}
+
+function updateLyricsNow() {
+  const lines = current?.lyrics?.lines;
+  if (!player || !lines?.length) { lyNow.hidden = true; return; }
+  lyNow.hidden = false;
+  const t = player.position() + 0.15;
+  let lo = 0, hi = lines.length - 1, i = -1;
+  while (lo <= hi) { const m = (lo + hi) >> 1; if (lines[m].t <= t) { i = m; lo = m + 1; } else hi = m - 1; }
+  // Between lines (a long gap after one ends) show a rest, then the next line.
+  const resting = i < 0 || t > lines[i].end + 2;
+  const key = `${i}${resting}`;
+  if (key === lyricKey) return;
+  lyricKey = key;
+  lyCur.textContent = resting ? '♪' : lines[i].text;
+  lyNext.textContent = lines[i + 1]?.text ?? '';
+  const items = lyList.querySelectorAll('button');
+  items.forEach((el, k) => el.classList.toggle('now', k === i && !resting));
+  const el = items[Math.max(0, i)];
+  if (el) lyList.scrollTop = el.offsetTop - lyList.offsetTop - lyList.clientHeight / 2 + el.offsetHeight / 2;
+}
+
+async function getLyrics() {
+  if (!player || lyricsAbort) return;
+  const song = current;
+  lyricsAbort = new AbortController();
+  const { signal } = lyricsAbort;
+  renderLyrics(true);
+  lyStatus.textContent = 'Listening to the singing…';
+  const t0 = performance.now();
+  try {
+    const r = await fetchLyrics(player.layers, {
+      signal,
+      onProgress: (p) => { if (current === song) lyStatus.textContent = `Writing down the lyrics… ${Math.round(p * 100)}%`; },
+    });
+    if (current !== song) return;
+    song.lyrics = { lines: r.lines, language: r.language, made: Date.now() };
+    saveLyrics(song.id, song.lyrics).catch((err) => console.warn('Could not save lyrics:', err));
+    track('lyrics_done', { lines: r.lines.length, language: r.language, sentSec: r.sentSeconds, tookSec: Math.round((performance.now() - t0) / 1000), audioSec: song.audio.duration });
+    lyStatus.textContent = r.lines.length ? LY_TAP : 'No words found in the singing.';
+  } catch (err) {
+    if (current !== song) return;
+    if (signal.aborted) { lyStatus.textContent = 'Stopped.'; return; }
+    console.error(err);
+    track('lyrics_fail', { reason: String(err?.message || err).slice(0, 160) });
+    lyStatus.textContent = `Couldn’t get the lyrics. ${err?.message || ''}`.trim();
+  } finally {
+    if (lyricsAbort?.signal === signal) lyricsAbort = null;
+    if (current === song) renderLyrics(true);
+  }
+}
+
+lyGet.addEventListener('click', getLyrics);
+lyStop.addEventListener('click', () => lyricsAbort?.abort());
+lyLrc.addEventListener('click', () => {
+  const lines = current?.lyrics?.lines;
+  if (!lines?.length) return;
+  saveBlob(new Blob([lrcFile(current.name, lines)], { type: 'text/plain' }), `${current.name} – lyrics.lrc`);
+});

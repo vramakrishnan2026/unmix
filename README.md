@@ -64,6 +64,24 @@ chord, or add one at the playhead. They are saved with the song. Downloading
 the backing track puts each chord in the WAV as a cue marker (cue + LIST/adtl
 labl chunks) and also saves a plain-text chord sheet.
 
+## Lyrics
+
+The one feature that sends anything off the device, and only when the person
+presses "Get lyrics". The vocals layer is mixed to 16 kHz mono and cut into
+pieces of 25–45 s at the quietest moment near each cut; pieces with under a
+second of singing are skipped. Each piece goes as base64 WAV to
+`POST /api/lyrics`, which passes it unchanged to Whisper large-v3-turbo on
+Workers AI (`AI` binding in `wrangler.jsonc`; `vad_filter`, no conditioning
+on previous text, `hallucination_silence_threshold` 2 s) and returns timed
+lines. Nothing is stored on the server. Whisper writes the words in the
+language they're sung in. The page drops Whisper's usual noise ("[Music]",
+"Thank you.") and runs of one line repeated more than twice, then shows the
+current and next line in time with the player, a tappable list, and an .lrc
+download. Lyrics are saved with the song.
+
+Cost: whisper-large-v3-turbo is about 47 neurons per audio minute; the free
+allocation is 10,000 neurons a day (roughly 200 minutes of singing).
+
 ## Stats page (/admin)
 
 The app sends small anonymous reports to `POST /api/event` (src/stats.js):

@@ -40,7 +40,7 @@
         Choose a song
       </label>
       <label class="check"><input id="quick" type="checkbox" checked> Quick try: first 30 seconds only</label>
-      <p class="fine">MP3, WAV, M4A or FLAC. The song is split on this device and never uploaded. The first time, Unmix downloads its 53 MB model once.</p>
+      <p class="fine">MP3, WAV, M4A or FLAC. The song is split on this device and never uploaded (only if you ask for lyrics is the singing sent to Cloudflare’s AI). The first time, Unmix downloads its 53 MB model once.</p>
     </div>
   </section>
   <div class="below">
@@ -124,6 +124,23 @@
           <button type="button" id="chCancel" class="btn">Cancel</button>
         </div>
       </form>
+    </section>
+
+    <section id="lyrics" class="lyrics" aria-labelledby="lyTitle">
+      <div class="ch-head">
+        <h2 id="lyTitle">Lyrics</h2>
+        <p class="fine" id="lyStatus" aria-live="polite">Written down by AI, so some words may be wrong. Only the singing is sent to Cloudflare’s AI; it isn’t kept there.</p>
+      </div>
+      <div class="ly-now" id="lyNow" hidden aria-hidden="true">
+        <p class="ly-cur" id="lyCur"></p>
+        <p class="ly-next" id="lyNext"></p>
+      </div>
+      <ol id="lyList" class="ly-list" aria-label="Lyrics, tap a line to jump there"></ol>
+      <div class="ch-actions">
+        <button id="lyGet" class="btn btn-outline">Get lyrics</button>
+        <button id="lyStop" class="btn" hidden>Stop</button>
+        <button id="lyLrc" class="btn btn-outline" hidden>Download lyrics (.lrc)</button>
+      </div>
     </section>
 
     <div id="layers" class="layers"></div>

@@ -99,6 +99,7 @@ export default {
       : p.startsWith('/jamendo/audio/') ? 'jamendo:audio'
       : p.startsWith('/jamendo/') ? `jamendo:${p.split('/')[2] || ''}`
       : p === '/api/event' ? 'event'
+      : p === '/api/lyrics' ? 'lyrics'
       : p.startsWith('/admin') ? 'admin' : 'other';
     const sent = /^(hf|jamendo:audio)/.test(name) ? Number(res.headers.get('content-length')) || 0 : 0;
     ctx.waitUntil(countRequest(env, name.slice(0, 60), sent));
@@ -111,6 +112,10 @@ async function route(request, env, ctx, url) {
     if (url.pathname === '/api/event') {
       if (request.method !== 'POST') return new Response('Method not allowed', { status: 405 });
       return recordEvent(request, env, ctx);
+    }
+    if (url.pathname === '/api/lyrics') {
+      if (request.method !== 'POST') return new Response('Method not allowed', { status: 405 });
+      return lyrics(request, env, url);
     }
     if (url.pathname === '/admin' || url.pathname.startsWith('/admin/')) return admin(request, env, url);
 
@@ -145,4 +150,55 @@ async function route(request, env, ctx, url) {
 
     return env.ASSETS.fetch(request);
   }
+}
+
+// Lyrics: the page sends one piece of the vocals layer (16 kHz mono WAV, at
+// most about a minute) as base64 text, and Whisper on Workers AI writes down
+// what's sung, in the language it's sung in. The body is passed to the model
+// as it arrives, without decoding, to keep the Worker's own CPU time tiny.
+// Nothing is stored: the audio and the words only pass through.
+const LYRICS_MODEL = '@cf/openai/whisper-large-v3-turbo';
+const LYRICS_MAX_B64 = 3_000_000; // ~70 s of 16 kHz 16-bit mono
+async function lyrics(request, env, url) {
+  if (!env.AI) return json({ error: 'Lyrics aren’t switched on for this site.' }, 503);
+  const origin = request.headers.get('origin');
+  if (origin && origin !== url.origin) return json({ error: 'Forbidden' }, 403);
+  const len = Number(request.headers.get('content-length')) || 0;
+  if (len > LYRICS_MAX_B64) return json({ error: 'That piece of audio is too long.' }, 413);
+  const audio = await request.text();
+  if (!audio || audio.length > LYRICS_MAX_B64 || !/^[A-Za-z0-9+/=]+$/.test(audio.slice(0, 64))) {
+    return json({ error: 'Send the audio as base64 text.' }, 400);
+  }
+  let out;
+  try {
+    out = await env.AI.run(LYRICS_MODEL, {
+      audio,
+      task: 'transcribe',
+      vad_filter: true,                  // skip stretches with no singing
+      condition_on_previous_text: false, // stops one misheard line repeating
+      hallucination_silence_threshold: 2,
+    });
+  } catch (err) {
+    return json({ error: `The lyrics AI failed: ${String(err?.message || err).slice(0, 200)}` }, 502);
+  }
+  return json({ language: out?.transcription_info?.language ?? null, lines: whisperLines(out) });
+}
+
+/** Whisper's answer → [{ start, end, text }], from its segments or, failing that, its WebVTT. */
+export function whisperLines(out) {
+  const lines = [];
+  for (const s of Array.isArray(out?.segments) ? out.segments : []) {
+    const text = String(s?.text ?? '').trim();
+    if (text && Number.isFinite(s.start) && Number.isFinite(s.end)) lines.push({ start: s.start, end: s.end, text });
+  }
+  if (lines.length || typeof out?.vtt !== 'string') return lines;
+  const t = (x) => x.split(':').reduce((a, b) => a * 60 + Number(b), 0);
+  for (const cue of out.vtt.split(/\n\s*\n/)) {
+    const m = /((?:\d+:)?\d+:\d+\.\d+)\s*-->\s*((?:\d+:)?\d+:\d+\.\d+)[^\n]*\n([\s\S]+)/.exec(cue);
+    if (m) {
+      const text = m[3].replace(/\s+/g, ' ').trim();
+      if (text) lines.push({ start: t(m[1]), end: t(m[2]), text });
+    }
+  }
+  return lines;
 }
