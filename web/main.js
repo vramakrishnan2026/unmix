@@ -618,8 +618,10 @@ for (const btn of downloadBtns) {
       const chords = viewChords();
       const blob = await renderMixToWav(tracks, player.layers[0].buffer.length, chords.map((c) => ({ t: c.t, label: c.name })));
       const out = player.layers.filter((l) => l.lifted).map((l) => l.name);
-      track('download', { chords: chords.length > 0, chordStyle, lifted: out.join(','), quality: current.quality });
-      saveBlob(blob, `${current.name} – ${out.length ? `without ${out.join(' and ')}` : 'mix'}.wav`);
+      track('download', { chords: chords.length > 0, chordStyle, lifted: out.join(','), solo: player.solo || '', quality: current.quality });
+      // A soloed layer is all that's in the file, so name it: "Song – guitar only.wav".
+      const what = player.solo ? `${player.solo} only` : out.length ? `without ${out.join(' and ')}` : 'mix';
+      saveBlob(blob, `${current.name} – ${what}.wav`);
       if (chords.length) {
         setTimeout(downloadSheet, 400);
         statsEl.textContent = 'Downloaded. The chords are inside the WAV as markers, and the chord sheet is a separate text file.';
