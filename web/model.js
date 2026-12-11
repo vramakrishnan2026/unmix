@@ -11,7 +11,14 @@ export const QUALITY = {
   // MVSep's free 53-instrument model (ZFTurbo / MVSep, MIT), cut down to our
   // six layers. Exported with the same STFT, chunk length and layer order as
   // BS-RoFormer SW, so unblend runs it through that model's pipeline.
-  mvsep: { model: 'bs_roformer_sw', file: 'mvsep_mega6_fp16.onnx', shifts: 1, label: 'MVSep', gpuOnly: true, bytes: 177744879 },
+  // The file is 178 MB, over Cloudflare's 25 MiB per-file limit, so the site
+  // serves it in pieces (web/public/models/mvsep6-v1) and the browser joins them.
+  mvsep: {
+    model: 'bs_roformer_sw', file: 'mvsep_mega6_fp16.onnx', shifts: 1, label: 'MVSep', gpuOnly: true,
+    bytes: 177744879,
+    sha256: 'fbc82b432b37d1755c6e69148cfb1c288e96a646ae7bfd44b3506bf5899eb6cf',
+    parts: Array.from({ length: 8 }, (_, i) => `/models/mvsep6-v1/part${i}.bin`),
+  },
 };
 export const modelBytes = (q) => QUALITY[q].bytes ?? MODEL_ARTIFACTS[QUALITY[q].model].fp16.sizeBytes;
 
@@ -47,7 +54,7 @@ export async function highQualitySupport() {
 }
 
 /** Returns a blob: URL for a model file, downloading it only the first time. */
-async function getModelBlobUrl(file, bytes, onDownload, signal) {
+async function getModelBlobUrl(file, bytes, onDownload, signal, { pieces = null, sha256 = null } = {}) {
   let cache = null;
   try { cache = await caches.open(MODEL_CACHE); } catch { /* no Cache Storage: download every time */ }
   const key = new URL(`/hf/${file}`, location.href).href;
@@ -61,20 +68,29 @@ async function getModelBlobUrl(file, bytes, onDownload, signal) {
     }
   }
 
-  const res = await fetch(`/hf/${file}`, { signal });
-  if (!res.ok) throw new Error(`The model download failed (HTTP ${res.status}). Check your connection and try again.`);
-  const reader = res.body.getReader();
   const parts = [];
   let got = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    parts.push(value);
-    got += value.length;
-    onDownload(got, bytes);
+  for (const url of pieces || [`/hf/${file}`]) {
+    const res = await fetch(url, { signal });
+    if (!res.ok) throw new Error(`The model download failed (HTTP ${res.status}). Check your connection and try again.`);
+    const reader = res.body.getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      parts.push(value);
+      got += value.length;
+      onDownload(got, bytes);
+    }
   }
   if (got !== bytes) throw new Error('The model download stopped part-way. Check your connection and try again.');
   const blob = new Blob(parts, { type: 'application/octet-stream' });
+  // A model joined from pieces is checked as a whole, so a stale or mixed-up
+  // piece can never reach the graphics chip.
+  if (sha256) {
+    const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', await blob.arrayBuffer()))]
+      .map((b) => b.toString(16).padStart(2, '0')).join('');
+    if (hash !== sha256) throw new Error('The model download was damaged. Try again.');
+  }
   if (cache) {
     try { await cache.put(key, new Response(blob)); }
     catch (e) { console.warn('Could not save the model in the browser:', e); }
@@ -98,7 +114,8 @@ export async function loadSeparator(quality, { forceCpu = false, onStage = () =>
   const q = QUALITY[quality];
   const gpu = await gpuInfo();
   const backend = q.gpuOnly ? 'webgpu' : (!forceCpu && gpu?.bigBuffers ? 'webgpu' : 'wasm');
-  const url = await getModelBlobUrl(q.file, modelBytes(quality), (got, total) => onStage('download', { got, total }), signal);
+  const url = await getModelBlobUrl(q.file, modelBytes(quality), (got, total) => onStage('download', { got, total }), signal,
+    { pieces: q.parts, sha256: q.sha256 });
   try {
     onStage('prepare', { backend });
     return await Separator.load(q.model, {
