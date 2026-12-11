@@ -8,9 +8,12 @@
 // then (for the high-quality model) unblend's copy at a fixed revision.
 const UNBLEND = 'https://huggingface.co/Ryan5453/unblend/resolve/30b749fd691312b1e4b3f8fe79df0b51cde836cd';
 const OURS = 'https://huggingface.co/UnMix2026/unmix-model/resolve/main';
+const RELEASE = 'https://github.com/vramakrishnan2026/unmix/releases/download/models-v1';
 const FILES = {
   'htdemucs_6s_fp16.onnx': [`${OURS}/htdemucs_6s_fp16.onnx`],
   'bs_roformer_sw_fp16.onnx': [`${OURS}/bs_roformer_sw_fp16.onnx`, `${UNBLEND}/bs_roformer_sw_fp16.onnx`],
+  // MVSep Mega 53 cut to six layers (see README); a GitHub release of this repo holds the file.
+  'mvsep_mega6_fp16.onnx': [`${OURS}/mvsep_mega6_fp16.onnx`, `${RELEASE}/mvsep_mega6_fp16.onnx`],
 };
 
 // Jamendo: free Creative Commons music. Only tracks Jamendo lets apps offer

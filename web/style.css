@@ -204,6 +204,8 @@ main { flex: 1; padding-bottom: 24px; }
 .q-opt p { margin: 0; font-size: 14px; color: var(--muted); }
 .q-opt.is-current { border-color: var(--ink); }
 @media (min-width: 700px) { .q-options { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1000px) { .q-options { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.q-tag { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; padding: 2px 7px; border-radius: 999px; background: var(--ink); color: var(--paper); vertical-align: 2px; }
 @media (min-width: 900px) { .library { padding-top: 56px; } }
 
 /* Free songs (Jamendo) */

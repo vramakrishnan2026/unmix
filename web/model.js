@@ -8,8 +8,12 @@ export const QUALITY = {
   standard: { model: 'htdemucs_6s', file: 'htdemucs_6s_fp16.onnx', shifts: 1, label: 'Standard' },
   careful: { model: 'htdemucs_6s', file: 'htdemucs_6s_fp16.onnx', shifts: 3, label: 'Careful' },
   high: { model: 'bs_roformer_sw', file: 'bs_roformer_sw_fp16.onnx', shifts: 1, label: 'High quality', gpuOnly: true },
+  // MVSep's free 53-instrument model (ZFTurbo / MVSep, MIT), cut down to our
+  // six layers. Exported with the same STFT, chunk length and layer order as
+  // BS-RoFormer SW, so unblend runs it through that model's pipeline.
+  mvsep: { model: 'bs_roformer_sw', file: 'mvsep_mega6_fp16.onnx', shifts: 1, label: 'MVSep', gpuOnly: true, bytes: 177744879 },
 };
-export const modelBytes = (q) => MODEL_ARTIFACTS[QUALITY[q].model].fp16.sizeBytes;
+export const modelBytes = (q) => QUALITY[q].bytes ?? MODEL_ARTIFACTS[QUALITY[q].model].fp16.sizeBytes;
 
 const MODEL_CACHE = 'unmix-models-v1';
 // Must match the onnxruntime-web version unblend depends on (1.26.0).

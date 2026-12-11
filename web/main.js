@@ -30,6 +30,7 @@ const downloadBtns = [$('download'), $('downloadMobile')];
 const libraryEl = $('library'), libList = $('libList'), savedNote = $('savedNote');
 const qNow = $('qNow'), qCareful = $('qCareful'), qHigh = $('qHigh'), qHighNote = $('qHighNote'), qHighSize = $('qHighSize');
 const qCarefulBox = $('qCarefulBox'), qHighBox = $('qHighBox');
+const qMvsep = $('qMvsep'), qMvsepBox = $('qMvsepBox'), qMvsepNote = $('qMvsepNote'), qMvsepSize = $('qMvsepSize');
 const catalogueEl = $('catalogue'), catForm = $('catForm'), catQ = $('catQ'), catTags = $('catTags'), catList = $('catList'), catMore = $('catMore'), catStatus = $('catStatus'), creditEl = $('credit');
 
 const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -168,7 +169,7 @@ async function runSeparation(quality, audio, signal) {
       onStage: (stage, d) => {
         if (stage === 'download') {
           setBar(d.got / d.total);
-          setStatus(`Downloading the ${quality === 'high' ? 'high-quality ' : ''}model, one time only: ${(d.got / 1048576).toFixed(0)} of ${(d.total / 1048576).toFixed(0)} MB`);
+          setStatus(`Downloading the ${{ high: 'high-quality ', mvsep: 'MVSep ' }[quality] ?? ''}model, one time only: ${(d.got / 1048576).toFixed(0)} of ${(d.total / 1048576).toFixed(0)} MB`);
         } else if (stage === 'prepare') {
           setBar(0);
           setStatus('Preparing the model…');
@@ -355,6 +356,8 @@ loadCatalogue();
 qHighSize.textContent = `${Math.round(modelBytes('high') / 1048576)} MB`;
 qCareful.addEventListener('click', () => current && startSplit('careful'));
 qHigh.addEventListener('click', () => current && startSplit('high'));
+qMvsepSize.textContent = `${Math.round(modelBytes('mvsep') / 1048576)} MB`;
+qMvsep.addEventListener('click', () => current && startSplit('mvsep'));
 
 async function updateQuality() {
   if (!current) return;
@@ -369,6 +372,13 @@ async function updateQuality() {
   qHigh.textContent = current.quality === 'high' ? 'Already high quality' : saved ? 'Split with high quality' : 'Download and split';
   qHighNote.hidden = support.ok;
   qHighNote.textContent = support.reason || '';
+  // The MVSep model needs the same graphics chip as the high-quality one.
+  const mvsepSaved = await isModelSaved('mvsep');
+  qMvsepBox.classList.toggle('is-current', current.quality === 'mvsep');
+  qMvsep.disabled = !support.ok || current.quality === 'mvsep';
+  qMvsep.textContent = current.quality === 'mvsep' ? 'Already split with MVSep' : mvsepSaved ? 'Split with MVSep' : 'Download and split';
+  qMvsepNote.hidden = support.ok;
+  qMvsepNote.textContent = (support.reason || '').replace(/^High quality/, 'The MVSep model').replace('the high-quality model', 'the MVSep model');
 }
 
 // ---- Mixer ------------------------------------------------------------------
