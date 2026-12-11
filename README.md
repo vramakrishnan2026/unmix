@@ -51,9 +51,10 @@ C/E, Am7/G, D/F#. Shorter walking or passing notes don't count.
 Above the chords, the person picks how to show them (remembered per browser):
 
 - **Slash chords** (default): the full chord with its bass note, e.g. C/E, Am7/G.
-- **Easy chords**, for beginners on piano or guitar: just major or minor, with
-  no 7ths and no bass note (Am7/G → Am, C/E → C, G7 → G). Neighbours that look
-  the same are shown as one chip.
+- **Easy chords**, for beginners: just the chord's root, the one note to play
+  (Am7/G → A, C/E → C, G7 → G). A root always fits the song, where turning a
+  minor chord into a major one would clash. Neighbours that look the same are
+  shown as one chip.
 
 The saved chords always keep every detail; the choice only changes what is
 shown, the chord sheet and the WAV markers.

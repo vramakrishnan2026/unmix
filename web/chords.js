@@ -386,19 +386,16 @@ export function tidyChordName(text) {
 /**
  * Chord styles the person can pick in the mixer:
  *  - 'slash': the full chord with its bass note, e.g. "C/E", "Am7/G".
- *  - 'easy':  just the main chord for beginners: major or minor, no 7ths,
- *             no bass note. "Am7/G" → "Am", "C/E" → "C", "G7" → "G".
+ *  - 'easy':  for beginners, just the chord's root: the one note to play.
+ *             "Am7/G" → "A", "C/E" → "C", "G7" → "G". A root note always fits
+ *             the song, where turning Am into A major would clash with it.
  * The saved chord keeps every detail, so switching back and forth loses nothing.
  */
 export const CHORD_STYLES = ['slash', 'easy'];
 export function chordLabel(name, style) {
   if (!name || name === NO_CHORD || style !== 'easy') return name;
-  const m = /^([A-G][#b]?)([^/]*)(?:\/.*)?$/.exec(name);
-  if (!m) return name;
-  const [, root, q] = m;
-  if (/^(m(?!aj)|min|-)/.test(q)) return root + 'm';
-  if (/^(dim|°|o$)/.test(q)) return root + 'dim';
-  return root;
+  const m = /^([A-G][#b]?)/.exec(name);
+  return m ? m[1] : name;
 }
 
 /** A plain-text chord sheet with a time for each change. */
@@ -407,7 +404,7 @@ export function chordSheet(title, chords, duration, fmt, style = 'slash') {
     `${title} – chords`,
     'Suggested by Unmix (AI), checked by you. * marks a chord you changed or added.',
     style === 'easy'
-      ? 'Easy chords: just the main chord, no 7ths or bass notes.'
+      ? 'Easy chords: one note per chord, the note to play (A = the A key).'
       : 'Slash chords: the note after the slash is the bass note (C/E = C chord with E in the bass).',
     '',
   ];

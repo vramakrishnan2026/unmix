@@ -667,7 +667,7 @@ let chordAbort = null, chordTimer = 0, chordIdx = -2, editing = null, confirmRep
 // chords keep every detail; this only changes how they're shown, so the
 // person can switch back and forth. Remembered in this browser.
 const STYLE_HINTS = {
-  easy: 'Easy chords: just the main chord, like C, Am or G. Good for beginners on piano or guitar.',
+  easy: 'Easy chords: one note per chord. Play that key, like C, A or G. Great for beginners.',
   slash: 'Slash chords: the note after the slash is the bass note. C/E means a C chord with E as the lowest note.',
 };
 const chStyleHint = $('chStyleHint');
@@ -677,7 +677,7 @@ try { const saved = localStorage.getItem('unmix-chord-style'); if (CHORD_STYLES.
 function showChordStyle() {
   chStyleInputs.forEach((el) => { el.checked = el.value === chordStyle; });
   chStyleHint.textContent = STYLE_HINTS[chordStyle];
-  chEditName.placeholder = chordStyle === 'easy' ? 'e.g. Am' : 'e.g. C/E';
+  chEditName.placeholder = chordStyle === 'easy' ? 'e.g. A' : 'e.g. C/E';
 }
 chStyleInputs.forEach((el) => el.addEventListener('change', () => {
   if (!el.checked) return;
