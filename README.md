@@ -30,11 +30,32 @@ The first screen lists Creative Commons tracks from Jamendo (app "Unmix", non-co
 ## Suggested chords
 
 After a split, the mixer suggests chords for the song. The guitar, piano, bass
-and "other" layers are mixed down to 22,050 Hz mono and run through Spotify's
+and "other" layers (plus vocals at half volume) are mixed down to 22,050 Hz mono and run through Spotify's
 Basic Pitch note model (Apache-2.0, files in `web/public/basic-pitch/`, loaded
 with TensorFlow.js from jsDelivr). The note probabilities are matched to major,
 minor, 7 and m7 chord shapes in half-second blocks, then smoothed so the chord
 only changes when the evidence is clear (`web/chords.js`).
+
+Major or minor comes down to the chord's 3rd, which is often faint: guitars
+play power chords and the singer carries it. So the vocals layer is mixed in
+at half volume, the 3rd is weighed over the whole chord (after taking off the
+note model's background level), then over every chord on the same root in the
+song, and only if that's still unclear does the song's key decide
+(Krumhansl–Kessler profiles: in C major, an A chord is Am).
+
+The lowest clear note (G3 and below) is tracked as the bass. When the bass
+holds a note other than the root for a second or more, the chord gets a slash:
+C/E, Am7/G, D/F#. Shorter walking or passing notes don't count.
+
+Above the chords, the person picks how to show them (remembered per browser):
+
+- **Slash chords** (default): the full chord with its bass note, e.g. C/E, Am7/G.
+- **Easy chords**, for beginners on piano or guitar: just major or minor, with
+  no 7ths and no bass note (Am7/G → Am, C/E → C, G7 → G). Neighbours that look
+  the same are shown as one chip.
+
+The saved chords always keep every detail; the choice only changes what is
+shown, the chord sheet and the WAV markers.
 
 Chords are suggestions: tap one to change it, remove it or go back to the AI's
 chord, or add one at the playhead. They are saved with the song. Downloading

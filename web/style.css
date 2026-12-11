@@ -153,6 +153,13 @@ main { flex: 1; padding-bottom: 24px; }
 .ch-head h2 { margin: 0; font-weight: 900; font-stretch: 112%; font-size: 22px; line-height: 1.15; }
 .ch-head .fine { margin: 0; flex: 1 1 14rem; }
 .ch-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.ch-style { display: inline-flex; padding: 3px; border-radius: 999px; border: 1.5px solid var(--ink); background: #fff; }
+.ch-style label { position: relative; }
+.ch-style input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.ch-style span { display: block; padding: 7px 14px; border-radius: 999px; font-size: 15px; font-weight: 700; white-space: nowrap; }
+.ch-style input:checked + span { background: var(--ink); color: var(--paper); }
+.ch-style input:focus-visible + span { outline: 2px solid var(--focus); outline-offset: 2px; }
+.ch-head .ch-style-hint { flex-basis: 100%; }
 .ch-now { display: flex; align-items: baseline; gap: 14px; }
 .ch-cur { font-size: 44px; font-weight: 900; font-stretch: 112%; line-height: 1; min-width: 2ch; }
 .ch-next { font-size: 15px; color: var(--muted); }

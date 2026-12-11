@@ -96,7 +96,12 @@
     <section id="chords" class="chords" aria-labelledby="chTitle">
       <div class="ch-head">
         <h2 id="chTitle">Chords</h2>
-        <p class="fine" id="chStatus" aria-live="polite">Suggested by AI from the guitar, piano and bass. Tap a chord to fix it.</p>
+        <p class="fine" id="chStatus" aria-live="polite">Suggested by AI from the guitar, piano, bass and singing. Tap a chord to fix it.</p>
+        <div class="ch-style" role="radiogroup" aria-label="How to show chords">
+          <label><input type="radio" name="chStyle" value="easy"><span>Easy chords</span></label>
+          <label><input type="radio" name="chStyle" value="slash"><span>Slash chords</span></label>
+        </div>
+        <p class="fine ch-style-hint" id="chStyleHint"></p>
         <div class="ch-actions">
           <button id="chFind" class="btn btn-outline">Suggest chords</button>
           <button id="chAdd" class="btn btn-outline" hidden>Add chord here</button>
@@ -110,7 +115,7 @@
       <ol id="chList" class="ch-list" aria-label="Chord changes"></ol>
       <form id="chEdit" class="ch-edit" hidden>
         <label for="chEditName">Chord at <span id="chEditAt">0:00</span></label>
-        <input id="chEditName" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="16" placeholder="e.g. Am7">
+        <input id="chEditName" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="16" placeholder="e.g. C/E">
         <p class="fine" id="chEditAi"></p>
         <div class="ch-edit-actions">
           <button type="submit" class="btn btn-primary">Save chord</button>
