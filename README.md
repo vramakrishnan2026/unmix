@@ -99,7 +99,7 @@ lyrics from other sites itself.
 play position), ±½ s nudges, its words and a delete button, plus "Add a line"
 and "Edit all the words" (adding or removing lines re-times them). "Sync by
 tapping" plays the song and sets each line's start as the person taps Now! (or
-presses Space). The AI's own lines are kept, so "Use AI's words" can always go
+presses Space); its own Play/Pause, −5/−1/+1/+5 s buttons (P, ←, →, Shift+arrows) give fine control, and going back past tapped lines makes them the next to tap. The AI's own lines are kept, so "Use AI's words" can always go
 back. Saved with the song as `{ lines, ai, source: 'ai' | 'pasted' | 'edited' }`.
 
 Cost: whisper-large-v3-turbo is about 47 neurons per audio minute; the free

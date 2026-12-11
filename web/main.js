@@ -893,6 +893,7 @@ const lyGet = $('lyGet'), lyStop = $('lyStop'), lyLrc = $('lyLrc'), lyPaste = $(
 const lyEdit = $('lyEdit'), lySync = $('lySync'), lyUseAi = $('lyUseAi');
 const lySheet = $('lySheet'), lyText = $('lyText'), lySheetLabel = $('lySheetLabel'), lySheetNote = $('lySheetNote'), lySheetCancel = $('lySheetCancel');
 const lySyncBox = $('lySyncBox'), lySyncNext = $('lySyncNext'), lySyncTap = $('lySyncTap'), lySyncUndo = $('lySyncUndo'), lySyncDone = $('lySyncDone');
+const lySyncPos = $('lySyncPos'), lySyncPlay = $('lySyncPlay');
 const LY_HELP = lyStatus.textContent;
 const LY_AI = 'Written down by AI, so some words may be wrong. Tap a line to jump there, or Edit to fix it.';
 const LY_PASTED = 'Tap a line to jump there. If a line comes in early or late, use Edit or Sync by tapping.';
@@ -1143,8 +1144,9 @@ function startSync() {
   player.seek(Math.max(0, lines[0].t - 4));
   if (!player.playing) player.toggle();
   showSyncLine();
+  showSyncClock();
   renderLyrics(true);
-  lyStatus.textContent = 'Tap Now! (or press Space) the moment each line starts.';
+  lyStatus.textContent = 'Tap Now! the moment each line starts.';
   lySyncTap.focus();
 }
 function showSyncLine() {
@@ -1173,6 +1175,32 @@ function finishSync() {
   renderLyrics(true);
   lyStatus.textContent = 'Timing saved. Tap a line to check it, or Edit to fine-tune one.';
 }
+// Fine control inside the sync box. Going back past lines already tapped
+// makes them the next to tap again, so a missed tap is easy to redo.
+function syncSeek(delta) {
+  if (!player) return;
+  const t = Math.max(0, Math.min(player.duration, player.position() + delta));
+  player.seek(t);
+  const lines = lyricsOf(current) || [];
+  if (delta < 0) while (syncAt > 0 && lines[syncAt - 1].t >= t) syncAt--;
+  showSyncLine();
+  showSyncClock();
+}
+function syncPlayPause() {
+  player?.toggle();
+  showSyncClock();
+}
+function showSyncClock() {
+  if (syncAt < 0 || !player) return;
+  lySyncPos.textContent = fmtT(player.position());
+  lySyncPlay.textContent = player.playing ? 'Pause' : 'Play';
+  lySyncPlay.setAttribute('aria-label', player.playing ? 'Pause' : 'Play');
+}
+$('lySyncB5').addEventListener('click', () => syncSeek(-5));
+$('lySyncB1').addEventListener('click', () => syncSeek(-1));
+$('lySyncF1').addEventListener('click', () => syncSeek(1));
+$('lySyncF5').addEventListener('click', () => syncSeek(5));
+lySyncPlay.addEventListener('click', syncPlayPause);
 lySync.addEventListener('click', startSync);
 lySyncTap.addEventListener('click', syncTap);
 lySyncDone.addEventListener('click', finishSync);
@@ -1181,12 +1209,16 @@ lySyncUndo.addEventListener('click', () => {
   syncAt--;
   player.seek(Math.max(0, (lyricsOf(current)[syncAt].t) - 3));
   showSyncLine();
+  showSyncClock();
 });
 document.addEventListener('keydown', (e) => {
-  if (syncAt < 0 || e.code !== 'Space' || e.target.closest('input, textarea')) return;
+  if (syncAt < 0 || e.target.closest('input, textarea')) return;
+  const step = e.shiftKey ? 5 : 1;
+  const act = { Space: syncTap, KeyP: syncPlayPause, KeyK: syncPlayPause, ArrowLeft: () => syncSeek(-step), ArrowRight: () => syncSeek(step) }[e.code];
+  if (!act) return;
   e.preventDefault();
   e.stopImmediatePropagation();
-  syncTap();
+  act();
 }, true);
 
 // Lyrics saved before they came in English letters (or where the AI step
@@ -1210,6 +1242,7 @@ async function convertSavedLyrics(song) {
 }
 
 function updateLyricsNow() {
+  showSyncClock();
   const lines = lyricsOf(current);
   if (!player || !lines?.length) { lyNow.hidden = true; return; }
   lyNow.hidden = false;

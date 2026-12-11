@@ -137,11 +137,22 @@
       </div>
       <div class="ly-sync" id="lySyncBox" hidden>
         <p class="fine" id="lySyncNext"></p>
-        <button id="lySyncTap" class="btn btn-primary ly-tap">Now!</button>
+        <div class="ly-sync-tap">
+          <button id="lySyncTap" class="btn btn-primary ly-tap">Now!</button>
+          <span class="ly-sync-pos" id="lySyncPos" aria-live="off">0:00.0</span>
+        </div>
+        <div class="ly-sync-ctl" role="group" aria-label="Playback">
+          <button id="lySyncB5" aria-label="Back 5 seconds">−5 s</button>
+          <button id="lySyncB1" aria-label="Back 1 second">−1 s</button>
+          <button id="lySyncPlay" class="ly-play">Pause</button>
+          <button id="lySyncF1" aria-label="Forward 1 second">+1 s</button>
+          <button id="lySyncF5" aria-label="Forward 5 seconds">+5 s</button>
+        </div>
         <div class="ch-actions">
           <button id="lySyncUndo" class="btn btn-outline">Back one line</button>
           <button id="lySyncDone" class="btn btn-outline">Done</button>
         </div>
+        <p class="fine ly-keys">Keys: Space = Now!, P = play/pause, ← → = 1 s, Shift + ← → = 5 s. Going back past lines you tapped lets you tap them again.</p>
       </div>
       <ol id="lyList" class="ly-list" aria-label="Lyrics, tap a line to jump there"></ol>
       <form id="lySheet" class="ly-sheet" hidden>

@@ -269,3 +269,10 @@ main { flex: 1; padding-bottom: 24px; }
   .ly-row input { order: 5; flex-basis: 100%; }
   .ly-row .ly-del { margin-left: auto; }
 }
+.ly-sync-tap { display: flex; align-items: center; gap: 16px; }
+.ly-sync-pos { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.ly-sync-ctl { display: flex; gap: 6px; width: 100%; max-width: 420px; }
+.ly-sync-ctl button { flex: 1 1 0; min-width: 0; min-height: 44px; padding: 0 4px; border: 1.5px solid var(--ink); border-radius: 999px; background: none; color: var(--ink); font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.ly-sync-ctl .ly-play { flex-grow: 1.6; background: var(--ink); color: var(--paper); }
+.ly-keys { margin: 0; }
+@media (hover: none) { .ly-keys { display: none; } }
