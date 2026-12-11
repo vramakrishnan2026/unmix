@@ -12,17 +12,22 @@ export const QUALITY = {
   // six layers. Exported with the same STFT, chunk length and layer order as
   // BS-RoFormer SW, so unblend runs it through that model's pipeline.
   // The file is 178 MB, over Cloudflare's 25 MiB per-file limit, so the site
-  // serves it in pieces (web/public/models/mvsep6-v1) and the browser joins them.
+  // serves it in pieces (web/public/models/mvsep6-v2) and the browser joins them.
   mvsep: {
-    model: 'bs_roformer_sw', file: 'mvsep_mega6_fp16.onnx', shifts: 1, label: 'MVSep', gpuOnly: true,
-    bytes: 177744879,
-    sha256: 'fbc82b432b37d1755c6e69148cfb1c288e96a646ae7bfd44b3506bf5899eb6cf',
-    parts: Array.from({ length: 8 }, (_, i) => `/models/mvsep6-v1/part${i}.bin`),
+    model: 'bs_roformer_sw', file: 'mvsep_mega6_v2_fp16.onnx', shifts: 1, label: 'MVSep', gpuOnly: true,
+    bytes: 177753764,
+    sha256: '785ada3a122c1a4119a2ad4f93230295f67bcdf1f5f1c075fc0f98fb1ac53737',
+    parts: Array.from({ length: 8 }, (_, i) => `/models/mvsep6-v2/part${i}.bin`),
   },
 };
 export const modelBytes = (q) => QUALITY[q].bytes ?? MODEL_ARTIFACTS[QUALITY[q].model].fp16.sizeBytes;
 
 const MODEL_CACHE = 'unmix-models-v1';
+// Model files that were replaced: free the space they took on this device.
+const RETIRED = ['mvsep_mega6_fp16.onnx'];
+globalThis.caches?.open(MODEL_CACHE)
+  .then((cache) => Promise.all(RETIRED.map((f) => cache.delete(new URL(`/hf/${f}`, location.href).href))))
+  .catch(() => { /* no Cache Storage */ });
 // Must match the onnxruntime-web version unblend depends on (1.26.0).
 const ORT_WASM = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.26.0/dist/';
 
