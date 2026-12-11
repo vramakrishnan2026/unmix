@@ -153,7 +153,10 @@ async function startSplit(quality) {
     let msg = err?.message || String(err);
     track('split_fail', { quality, reason: msg.slice(0, 160) });
     if (QUALITY[quality].gpuOnly && /webgpu|memory|allocat|device/i.test(msg)) {
-      msg = 'This graphics chip ran out of room for the high-quality model. Your earlier split is still there; try “Split more carefully” instead, or use a more powerful computer.';
+      // Keep the real error on screen too: "webgpu" or "device" can mean far
+      // more than running out of memory, and the words help when reporting it.
+      const model = quality === 'mvsep' ? 'the MVSep model' : 'the high-quality model';
+      msg = `This graphics chip couldn’t run ${model}. Your earlier split is still there; try “Split more carefully” instead, or use a more powerful computer. (Details: ${msg.slice(0, 300)})`;
     }
     setStatus(msg, true);
     retryBtn.hidden = false;
