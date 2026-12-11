@@ -1197,8 +1197,8 @@ function showSyncClock() {
   lySyncPlay.setAttribute('aria-label', player.playing ? 'Pause' : 'Play');
 }
 $('lySyncB5').addEventListener('click', () => syncSeek(-5));
-$('lySyncB1').addEventListener('click', () => syncSeek(-1));
-$('lySyncF1').addEventListener('click', () => syncSeek(1));
+$('lySyncB1').addEventListener('click', () => syncSeek(-0.5));
+$('lySyncF1').addEventListener('click', () => syncSeek(0.5));
 $('lySyncF5').addEventListener('click', () => syncSeek(5));
 lySyncPlay.addEventListener('click', syncPlayPause);
 lySync.addEventListener('click', startSync);
@@ -1213,7 +1213,7 @@ lySyncUndo.addEventListener('click', () => {
 });
 document.addEventListener('keydown', (e) => {
   if (syncAt < 0 || e.target.closest('input, textarea')) return;
-  const step = e.shiftKey ? 5 : 1;
+  const step = e.shiftKey ? 5 : 0.5;
   const act = { Space: syncTap, KeyP: syncPlayPause, KeyK: syncPlayPause, ArrowLeft: () => syncSeek(-step), ArrowRight: () => syncSeek(step) }[e.code];
   if (!act) return;
   e.preventDefault();
