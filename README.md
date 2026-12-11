@@ -79,6 +79,29 @@ language they're sung in. The page drops Whisper's usual noise ("[Music]",
 current and next line in time with the player, a tappable list, and an .lrc
 download. Lyrics are saved with the song.
 
+Lines in another script (Hindi in Devanagari, Urdu…) are rewritten in English
+letters, not translated: the first piece fixes the song's language for the rest
+(Urdu is written down as Hindi, so a song doesn't flip scripts), then
+`POST /api/romanize` sends only the text to Llama 3.3 70B on Workers AI. If
+that fails, Devanagari is converted letter by letter in the page.
+
+**Pasted lyrics.** "Find lyrics" opens a web search for the song's lyrics;
+"Paste lyrics" opens a box filled from the clipboard where the browser allows
+it. Labels like [Chorus] are dropped, "(x2)" repeats a line, and text with
+[mm:ss.xx] stamps keeps its own times. Otherwise the pasted lines are timed
+against the AI's timed lines (fetched first if there are none, which sends
+the singing): words are matched by a rough sound key (pehla ≈ pahala, kuch ≈
+kuchh) in a global alignment, each line starts at its first matched word, and
+lines with no match are spread between their neighbours. Unmix never fetches
+lyrics from other sites itself.
+
+**Editing.** Edit shows every line with its start time (tap to set it to the
+play position), ±½ s nudges, its words and a delete button, plus "Add a line"
+and "Edit all the words" (adding or removing lines re-times them). "Sync by
+tapping" plays the song and sets each line's start as the person taps Now! (or
+presses Space). The AI's own lines are kept, so "Use AI's words" can always go
+back. Saved with the song as `{ lines, ai, source: 'ai' | 'pasted' | 'edited' }`.
+
 Cost: whisper-large-v3-turbo is about 47 neurons per audio minute; the free
 allocation is 10,000 neurons a day (roughly 200 minutes of singing).
 

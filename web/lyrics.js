@@ -211,5 +211,133 @@ export function devanagariToLatin(text) {
 /** An .lrc file: [mm:ss.xx] line, the format karaoke and music apps read. */
 export function lrcFile(title, lines) {
   const ts = (t) => `${String(Math.floor(t / 60)).padStart(2, '0')}:${(t % 60).toFixed(2).padStart(5, '0')}`;
-  return [`[ti:${title}]`, '[re:Unmix (lyrics written down by AI)]', ...lines.map((l) => `[${ts(l.t)}]${l.text}`)].join('\n') + '\n';
+  return [`[ti:${title}]`, '[re:Unmix]', ...lines.map((l) => `[${ts(l.t)}]${l.text}`)].join('\n') + '\n';
+}
+
+// ---------------------------------------------------------------------------
+// Pasted lyrics: tidy them, then time them against the AI's timed words.
+
+const LABEL = /^[[(]?\s*(chorus|verse|bridge|intro|outro|hook|pre-?chorus|refrain|antara|mukhda|interlude|music|instrumental|repeat|female|male|both|all|f|m)\b[^\])]*[\])]?\s*:?\s*$/i;
+const REPEAT = /\s*[[(]?\s*(?:x\s*(\d)|(\d)\s*x|×\s*(\d))\s*[\])]?\s*$/i;
+const STAMP = /\[(\d{1,3}):(\d{1,2}(?:[.:]\d{1,3})?)\]/g;
+
+/**
+ * Text someone pasted → { lines: [{ text, t? }], timed }.
+ * Lyrics with [mm:ss.xx] stamps (an .lrc file) keep their times; otherwise
+ * blank lines and labels like "[Chorus]" go, and "(x2)" repeats a line.
+ */
+export function parsePasted(text) {
+  const raw = String(text || '').replace(/\r/g, '').split('\n').map((l) => l.trim()).filter(Boolean).slice(0, 400);
+  const stamped = raw.filter((l) => /^\s*\[\d{1,3}:\d/.test(l));
+  if (stamped.length && stamped.length >= raw.length / 2) {
+    const lines = [];
+    for (const l of stamped) {
+      const words = l.replace(STAMP, '').trim();
+      if (!words) continue;
+      for (const m of l.matchAll(STAMP)) lines.push({ t: +(Number(m[1]) * 60 + Number(m[2].replace(':', '.'))).toFixed(2), text: words.slice(0, 300) });
+    }
+    lines.sort((a, b) => a.t - b.t);
+    return { lines, timed: true };
+  }
+  const lines = [];
+  for (let l of raw) {
+    if (LABEL.test(l) || /^\[[^\]]*\]$/.test(l)) continue;
+    let times = 1;
+    const m = REPEAT.exec(l);
+    if (m) { times = Math.min(4, Number(m[1] || m[2] || m[3]) || 1); l = l.slice(0, m.index).trim(); }
+    if (!l) continue;
+    for (let k = 0; k < times; k++) lines.push({ text: l.slice(0, 300) });
+  }
+  return { lines, timed: false };
+}
+
+/** A rough "sounds like" key for a word in English letters: pehla ≈ pahala, kuch ≈ kuchh. */
+export function soundKey(word) {
+  let w = word.toLowerCase().normalize('NFD').replace(/[^a-z]/g, '');
+  if (!w) return '';
+  w = w.replace(/ph/g, 'f').replace(/w/g, 'v').replace(/z/g, 'j').replace(/q/g, 'k').replace(/x/g, 'ks');
+  const first = w[0];
+  const rest = w.slice(1).replace(/[aeiouh]/g, '').replace(/(.)\1+/g, '$1');
+  return ('aeiou'.includes(first) ? 'a' : first) + rest;
+}
+const words = (text) => text.split(/\s+/).map((w) => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '')).filter(Boolean);
+function near(a, b) {
+  if (!a || !b) return -1;
+  if (a === b) return 2;
+  if (Math.abs(a.length - b.length) > 1 || Math.min(a.length, b.length) < 3) return -1;
+  let i = 0; while (i < a.length && a[i] === b[i]) i++;
+  let j = 0; while (j < a.length - i && a[a.length - 1 - j] === b[b.length - 1 - j]) j++;
+  return i + j >= Math.max(a.length, b.length) - 1 ? 1 : -1;   // one letter apart
+}
+
+/**
+ * Time pasted lines from the AI's timed lines (both in English letters).
+ * Words are matched by sound in order (a global alignment); each line starts
+ * at its first matched word, and lines with no match are spread evenly
+ * between their neighbours. Returns { lines: [{ t, end, text }], matched }.
+ */
+export function alignToSinging(pasted, aiLines, duration) {
+  const ai = [];
+  for (const l of aiLines) {
+    const ws = words(l.text);
+    const total = ws.reduce((a, w) => a + w.length + 1, 0) || 1;
+    let pos = 0;
+    for (const w of ws) { ai.push({ key: soundKey(w), t: l.t + (pos / total) * Math.max(0.1, l.end - l.t) }); pos += w.length + 1; }
+  }
+  const pw = [];
+  pasted.forEach((l, li) => words(l.text).forEach((w, wi) => pw.push({ key: soundKey(w), line: li, idx: wi })));
+  const n = pw.length, m = ai.length, W = m + 1;
+  const score = new Float32Array((n + 1) * W), move = new Uint8Array((n + 1) * W);
+  for (let i = 1; i <= n; i++) { score[i * W] = -i * 0.6; move[i * W] = 1; }
+  for (let j = 1; j <= m; j++) { score[j] = -j * 0.3; move[j] = 2; }        // skipping AI words is cheap (misheard)
+  for (let i = 1; i <= n; i++) {
+    for (let j = 1; j <= m; j++) {
+      const d = score[(i - 1) * W + j - 1] + near(pw[i - 1].key, ai[j - 1].key);
+      const u = score[(i - 1) * W + j] - 0.6, l = score[i * W + j - 1] - 0.3;
+      if (d >= u && d >= l) { score[i * W + j] = d; move[i * W + j] = 0; }
+      else if (u >= l) { score[i * W + j] = u; move[i * W + j] = 1; }
+      else { score[i * W + j] = l; move[i * W + j] = 2; }
+    }
+  }
+  const hit = new Array(n).fill(null);
+  for (let i = n, j = m; i > 0 || j > 0;) {
+    const mv = move[i * W + j];
+    if (i > 0 && j > 0 && mv === 0) { if (near(pw[i - 1].key, ai[j - 1].key) > 0) hit[i - 1] = ai[j - 1].t; i--; j--; }
+    else if (i > 0 && (mv === 1 || j === 0)) i--;
+    else j--;
+  }
+  // Each line's start: its first matched word, moved back by the words before it.
+  const starts = pasted.map(() => null);
+  let matched = 0;
+  pw.forEach((w, k) => {
+    if (hit[k] == null) return;
+    matched++;
+    if (starts[w.line] == null) starts[w.line] = Math.max(0, hit[k] - w.idx * 0.3);
+  });
+  // Keep starts in order; a line that would jump backwards loses its anchor.
+  let last = -1;
+  for (let i = 0; i < starts.length; i++) {
+    if (starts[i] == null) continue;
+    if (starts[i] <= last) starts[i] = null; else last = starts[i];
+  }
+  // Fill the gaps evenly (by line length) between anchors.
+  const firstT = aiLines[0]?.t ?? 0, lastT = aiLines[aiLines.length - 1]?.end ?? duration;
+  for (let i = 0; i < starts.length;) {
+    if (starts[i] != null) { i++; continue; }
+    let k = i; while (k < starts.length && starts[k] == null) k++;
+    const from = i > 0 ? starts[i - 1] : Math.max(0, firstT - 0.5);
+    const to = k < starts.length ? starts[k] : Math.max(from + (k - i) * 2, lastT);
+    const len = (x) => pasted[x].text.length + 10;
+    const total = (i > 0 ? len(i - 1) : 0) + Array.from({ length: k - i }, (_, x) => len(i + x)).reduce((a, b) => a + b, 0);
+    let pos = i > 0 ? len(i - 1) : 0;
+    for (let x = i; x < k; x++) { starts[x] = from + (to - from) * (pos / total); pos += len(x); }
+    i = k;
+  }
+  const lines = pasted.map((l, i) => ({
+    t: +starts[i].toFixed(2),
+    end: +Math.min(starts[i + 1] ?? duration, starts[i] + Math.max(2, l.text.length * 0.12)).toFixed(2),
+    text: l.text,
+    ...(l.orig ? { orig: l.orig } : {}),
+  }));
+  return { lines, matched: n ? matched / n : 0 };
 }

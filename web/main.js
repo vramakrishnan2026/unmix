@@ -1,6 +1,6 @@
 import { loadSeparator, isGpuError, QUALITY, modelBytes, highQualitySupport, isModelSaved } from './model.js';
 import { saveSong, listSongs, getSong, deleteSong, toInt16, toFloat32, saveChords, saveLyrics } from './library.js';
-import { fetchLyrics, lrcFile, needsEnglishLetters, toEnglishLetters } from './lyrics.js';
+import { fetchLyrics, lrcFile, needsEnglishLetters, toEnglishLetters, parsePasted, alignToSinging } from './lyrics.js';
 import { suggestChords, tidyChordName, chordSheet, chordLabel, CHORD_STYLES, NO_CHORD } from './chords.js';
 import { decodeFile, toAudioBuffer, computePeaks, renderMixToWav, SAMPLE_RATE } from './audio.js';
 import { Player } from './player.js';
@@ -882,42 +882,312 @@ function downloadSheet() {
 chSheet.addEventListener('click', () => { track('sheet_download', { chordStyle }); downloadSheet(); });
 showChordStyle();
 
-// ---------- Lyrics: written down by Whisper on Cloudflare, only when asked.
+// ---------- Lyrics ------------------------------------------------------------------
+// Two ways in: paste the words (from any lyrics site) and Unmix times them to
+// the singing, or let Whisper write them down. Either way the person can fix
+// any line: its words, its timing (set to now, nudge), or tap along to re-time
+// the whole song. Saved with the song as
+//   { lines: [{ t, end, text, orig? }], ai?: [...the AI's own lines], source: 'ai' | 'pasted' | 'edited', language, romanized }
 const lyStatus = $('lyStatus'), lyNow = $('lyNow'), lyCur = $('lyCur'), lyNext = $('lyNext'), lyList = $('lyList');
-const lyGet = $('lyGet'), lyStop = $('lyStop'), lyLrc = $('lyLrc');
+const lyGet = $('lyGet'), lyStop = $('lyStop'), lyLrc = $('lyLrc'), lyPaste = $('lyPaste'), lyFind = $('lyFind');
+const lyEdit = $('lyEdit'), lySync = $('lySync'), lyUseAi = $('lyUseAi');
+const lySheet = $('lySheet'), lyText = $('lyText'), lySheetLabel = $('lySheetLabel'), lySheetNote = $('lySheetNote'), lySheetCancel = $('lySheetCancel');
+const lySyncBox = $('lySyncBox'), lySyncNext = $('lySyncNext'), lySyncTap = $('lySyncTap'), lySyncUndo = $('lySyncUndo'), lySyncDone = $('lySyncDone');
 const LY_HELP = lyStatus.textContent;
-const LY_TAP = 'Written down by AI, so some words may be wrong. Tap a line to jump there.';
-let lyricsAbort = null, lyricKey = '';
+const LY_AI = 'Written down by AI, so some words may be wrong. Tap a line to jump there, or Edit to fix it.';
+const LY_PASTED = 'Tap a line to jump there. If a line comes in early or late, use Edit or Sync by tapping.';
+let lyricsAbort = null, lyricKey = '', lyEditing = false, sheetMode = 'paste', syncAt = -1;
+
+const lyricsOf = (song) => song?.lyrics?.lines;
+const aiLinesOf = (song) => song?.lyrics?.ai ?? ((song?.lyrics?.source ?? 'ai') === 'ai' ? song?.lyrics?.lines : null);
 
 function openLyrics() {
   lyricsAbort?.abort();
   lyricsAbort = null;
+  lyEditing = false;
+  syncAt = -1;
+  lySyncBox.hidden = true;
+  lySheet.hidden = true;
   renderLyrics();
 }
 
-function renderLyrics(keepStatus = false) {
-  const lines = current?.lyrics?.lines;
-  const busy = !!lyricsAbort;
-  lyGet.hidden = busy;
-  lyStop.hidden = !busy;
-  lyGet.textContent = lines ? 'Get lyrics again' : 'Get lyrics';
-  lyLrc.hidden = !lines?.length;
-  if (!keepStatus && !busy) lyStatus.textContent = lines ? (lines.length ? LY_TAP : 'No words found in the singing.') : LY_HELP;
-  lyList.textContent = '';
-  (lines || []).forEach((l) => {
-    const li = document.createElement('li');
-    const b = document.createElement('button');
-    b.innerHTML = '<small></small><span></span>';
-    b.querySelector('small').textContent = fmt(l.t);
-    b.querySelector('span').textContent = l.text;
-    b.onclick = () => player?.seek(l.t);
-    li.append(b);
-    lyList.append(li);
+function saveLyricsNow(song = current) {
+  saveLyrics(song.id, song.lyrics).catch((err) => console.warn('Could not save lyrics:', err));
+}
+
+/** Replace the lines (keeping the AI's version), fix up end times, save and redraw. */
+function setLines(lines, source, extra = {}) {
+  const song = current;
+  const sorted = [...lines].sort((a, b) => a.t - b.t);
+  sorted.forEach((l, i) => {
+    l.t = Math.max(0, +l.t.toFixed(2));
+    const next = sorted[i + 1]?.t ?? song.audio.duration;
+    if (!(l.end > l.t) || l.end > next) l.end = +Math.min(next, l.t + Math.max(2, l.text.length * 0.12)).toFixed(2);
   });
+  song.lyrics = { ...(song.lyrics || {}), ai: aiLinesOf(song) ?? undefined, ...extra, lines: sorted, source };
+  saveLyricsNow(song);
+  renderLyrics(true);
+}
+
+function renderLyrics(keepStatus = false) {
+  const song = current;
+  const lines = lyricsOf(song);
+  const busy = !!lyricsAbort;
+  const syncing = syncAt >= 0;
+  lyFind.href = `https://www.google.com/search?q=${encodeURIComponent(`${song?.name ?? ''} lyrics`)}`;
+  lyGet.hidden = busy || syncing;
+  lyGet.textContent = lines && song.lyrics.source === 'ai' ? 'Get lyrics with AI again' : 'Get lyrics with AI';
+  lyStop.hidden = !busy;
+  lyPaste.hidden = busy || syncing;
+  lyPaste.textContent = lines?.length ? 'Paste other lyrics' : 'Paste lyrics';
+  lyFind.hidden = busy || syncing;
+  lyEdit.hidden = !lines?.length || busy || syncing;
+  lyEdit.textContent = lyEditing ? 'Done editing' : 'Edit';
+  lySync.hidden = !lines?.length || busy || syncing || lyEditing;
+  lyUseAi.hidden = !(song?.lyrics?.ai?.length && song.lyrics.source !== 'ai') || busy || syncing || lyEditing;
+  lyLrc.hidden = !lines?.length || lyEditing;
+  if (!keepStatus && !busy) {
+    lyStatus.textContent = !lines ? LY_HELP : !lines.length ? 'No words found in the singing.' : song.lyrics.source === 'ai' ? LY_AI : LY_PASTED;
+  }
+  lyList.textContent = '';
+  lyList.classList.toggle('editing', lyEditing);
+  if (lyEditing) renderEditRows(lines || []);
+  else {
+    (lines || []).forEach((l) => {
+      const li = document.createElement('li');
+      const b = document.createElement('button');
+      b.innerHTML = '<small></small><span></span>';
+      b.querySelector('small').textContent = fmt(l.t);
+      b.querySelector('span').textContent = l.text;
+      b.onclick = () => player?.seek(l.t);
+      li.append(b);
+      lyList.append(li);
+    });
+  }
   lyricKey = '';
   updateLyricsNow();
-  if (lines?.length && !busy && needsEnglishLetters(lines)) convertSavedLyrics(current);
+  if (lines?.length && !busy && !lyEditing && needsEnglishLetters(lines)) convertSavedLyrics(song);
 }
+
+// ---- Editing: words, timing (set to now, nudge ½ s), delete, add.
+const fmtT = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
+function renderEditRows(lines) {
+  lines.forEach((l, i) => {
+    const li = document.createElement('li');
+    li.className = 'ly-row';
+    const tBtn = document.createElement('button');
+    tBtn.className = 'ly-t';
+    tBtn.textContent = fmtT(l.t);
+    tBtn.title = 'Set this line to start now';
+    tBtn.setAttribute('aria-label', `Starts at ${fmtT(l.t)}. Set it to the play position`);
+    tBtn.onclick = () => editLine(i, { t: player?.position() ?? l.t });
+    const minus = document.createElement('button');
+    minus.textContent = '−½';
+    minus.setAttribute('aria-label', 'Half a second earlier');
+    minus.onclick = () => editLine(i, { t: Math.max(0, l.t - 0.5) });
+    const plus = document.createElement('button');
+    plus.textContent = '+½';
+    plus.setAttribute('aria-label', 'Half a second later');
+    plus.onclick = () => editLine(i, { t: l.t + 0.5 });
+    const input = document.createElement('input');
+    input.value = l.text;
+    input.setAttribute('aria-label', `Words of line ${i + 1}`);
+    input.onfocus = () => player?.seek(l.t);
+    input.onchange = () => {
+      const text = input.value.replace(/\s+/g, ' ').trim();
+      if (!text) editLine(i, null);
+      else if (text !== l.text) editLine(i, { text, orig: undefined });
+    };
+    const del = document.createElement('button');
+    del.className = 'ly-del';
+    del.textContent = '✕';
+    del.setAttribute('aria-label', `Remove line ${i + 1}`);
+    del.onclick = () => editLine(i, null);
+    li.append(tBtn, minus, plus, input, del);
+    lyList.append(li);
+  });
+  const add = document.createElement('li');
+  add.className = 'ly-add';
+  const addBtn = document.createElement('button');
+  addBtn.className = 'btn btn-outline';
+  addBtn.textContent = `Add a line at ${fmt(player?.position() ?? 0)}`;
+  addBtn.onclick = () => {
+    const t = player?.position() ?? 0;
+    setLines([...(lyricsOf(current) || []), { t, text: '…' }], 'edited');
+    const rows = lyList.querySelectorAll('.ly-row');
+    const k = (lyricsOf(current) || []).findIndex((l) => l.t === +t.toFixed(2) && l.text === '…');
+    rows[k]?.querySelector('input')?.select();
+  };
+  const allBtn = document.createElement('button');
+  allBtn.className = 'btn btn-outline';
+  allBtn.textContent = 'Edit all the words';
+  allBtn.onclick = () => openSheet('all');
+  add.append(addBtn, allBtn);
+  lyList.append(add);
+}
+
+function editLine(i, change) {
+  const lines = (lyricsOf(current) || []).map((l) => ({ ...l }));
+  if (change === null) lines.splice(i, 1);
+  else lines[i] = { ...lines[i], ...change, end: change.t != null ? undefined : lines[i].end };
+  setLines(lines, 'edited');
+  lyStatus.textContent = 'Saved. Your changes stay with this song.';
+}
+
+// ---- Paste (or edit all the words at once).
+async function openSheet(mode) {
+  sheetMode = mode;
+  lySheet.hidden = false;
+  lySheetLabel.textContent = mode === 'all' ? 'Edit the words, one line per line' : 'Paste the lyrics, one line per line';
+  lySheetNote.textContent = mode === 'all'
+    ? 'Change, add or remove lines. If you add or remove lines, Unmix times them again.'
+    : `Labels like [Chorus] are dropped and “(x2)” repeats a line. Lyrics with times in them ([01:09.50]) keep those times.${aiLinesOf(current)?.length ? '' : ' To time the others, Unmix sends only the singing to Cloudflare’s AI.'}`;
+  if (mode === 'all') lyText.value = (lyricsOf(current) || []).map((l) => l.text).join('\n');
+  else {
+    lyText.value = '';
+    // One tap: fill the box from the clipboard where the browser allows it.
+    try {
+      const clip = await navigator.clipboard?.readText?.();
+      if (clip && clip.trim()) lyText.value = clip.trim();
+    } catch { /* not allowed: the person pastes into the box */ }
+  }
+  lyText.focus();
+  if (lyText.value) lyText.setSelectionRange(0, 0);
+}
+
+lySheet.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const text = lyText.value;
+  lySheet.hidden = true;
+  if (sheetMode === 'all') await editAllWords(text);
+  else await usePasted(text);
+});
+lySheetCancel.addEventListener('click', () => { lySheet.hidden = true; });
+
+async function editAllWords(text) {
+  const old = lyricsOf(current) || [];
+  const { lines } = parsePasted(text);
+  if (!lines.length) { lyStatus.textContent = 'There were no words, so nothing changed.'; return; }
+  if (lines.length === old.length) {
+    setLines(old.map((l, i) => ({ ...l, text: lines[i].text, orig: l.text === lines[i].text ? l.orig : undefined })), 'edited');
+    lyStatus.textContent = 'Saved. Your changes stay with this song.';
+    return;
+  }
+  // Lines were added or removed: time them again (against the AI, or the old timing).
+  await timeAndSet(lines, aiLinesOf(current) ?? old);
+}
+
+async function usePasted(text) {
+  const { lines, timed } = parsePasted(text);
+  if (!lines.length) { lyStatus.textContent = 'There were no words to use. Copy the lyrics from a lyrics site, then press Paste lyrics.'; return; }
+  const song = current;
+  const busy = new AbortController();
+  lyricsAbort = busy;
+  renderLyrics(true);
+  try {
+    lyStatus.textContent = 'Reading your lyrics…';
+    const english = (await toEnglishLetters(lines.map((l) => ({ t: l.t ?? 0, end: 0, text: l.text })), { signal: busy.signal })).lines;
+    if (current !== song) return;
+    if (timed) {
+      lyricsAbort = null;
+      setLines(english.map((l, i) => ({ ...l, t: lines[i].t })), 'pasted');
+      lyStatus.textContent = `Your lyrics, with their own timing (${english.length} lines). ${LY_PASTED}`;
+      track('lyrics_done', { how: 'pasted_timed', lines: english.length });
+      return;
+    }
+    let ai = aiLinesOf(song);
+    if (!ai?.length) {
+      lyStatus.textContent = 'Listening to the singing to time your lyrics…';
+      const r = await fetchLyrics(player.layers, {
+        signal: busy.signal,
+        onProgress: (p) => { if (current === song) lyStatus.textContent = `Timing your lyrics to the singing… ${Math.round(p * 100)}%`; },
+      });
+      if (current !== song) return;
+      ai = r.lines;
+      song.lyrics = { ...(song.lyrics || {}), ai, language: r.language };
+    }
+    lyricsAbort = null;
+    await timeAndSet(english, ai, 'pasted');
+  } catch (err) {
+    if (current !== song) return;
+    lyricsAbort = null;
+    if (busy.signal.aborted) { lyStatus.textContent = 'Stopped.'; renderLyrics(true); return; }
+    console.error(err);
+    // Can't time them: keep the words, spread evenly, and offer tap-to-sync.
+    const d = song.audio.duration;
+    setLines(lines.map((l, i) => ({ text: l.text, t: (d * i) / lines.length })), 'pasted');
+    lyStatus.textContent = `Your lyrics are in, but they couldn’t be timed (${err?.message || err}). Press Sync by tapping to time them.`;
+    track('lyrics_fail', { how: 'pasted', reason: String(err?.message || err).slice(0, 160) });
+  } finally {
+    if (lyricsAbort === busy) lyricsAbort = null;
+    if (current === song) renderLyrics(true);
+  }
+}
+
+async function timeAndSet(lines, reference, source = 'edited') {
+  const { lines: timed, matched } = alignToSinging(lines, reference || [], current.audio.duration);
+  setLines(timed, source);
+  lyStatus.textContent = matched >= 0.35
+    ? `Your lyrics, timed to the singing. ${LY_PASTED}`
+    : 'Your lyrics are in, but the singing didn’t match them well, so the timing is a guess. Press Sync by tapping to time them as the song plays.';
+  track('lyrics_done', { how: 'pasted', lines: timed.length, matched: Math.round(matched * 100) });
+}
+
+// ---- Tap-to-sync: play the song and tap "Now!" as each line starts.
+function startSync() {
+  const lines = lyricsOf(current);
+  if (!player || !lines?.length) return;
+  syncAt = 0;
+  lyEditing = false;
+  lySyncBox.hidden = false;
+  player.seek(Math.max(0, lines[0].t - 4));
+  if (!player.playing) player.toggle();
+  showSyncLine();
+  renderLyrics(true);
+  lyStatus.textContent = 'Tap Now! (or press Space) the moment each line starts.';
+  lySyncTap.focus();
+}
+function showSyncLine() {
+  const lines = lyricsOf(current);
+  lySyncNext.textContent = syncAt < lines.length ? `Line ${syncAt + 1} of ${lines.length}: “${lines[syncAt].text}”` : 'That was the last line.';
+  lySyncTap.disabled = syncAt >= lines.length;
+}
+function syncTap() {
+  const lines = (lyricsOf(current) || []).map((l) => ({ ...l }));
+  if (syncAt < 0 || syncAt >= lines.length) return;
+  const t = Math.max(0, player.position() - 0.15);   // allow for reaction time
+  lines[syncAt].t = t;
+  // Keep later lines after this one until they're tapped.
+  for (let k = syncAt + 1; k < lines.length; k++) if (lines[k].t <= t) lines[k].t = t + 0.5 * (k - syncAt);
+  lines.forEach((l) => { l.end = undefined; });
+  current.lyrics = { ...current.lyrics, lines };
+  syncAt++;
+  setLines(lines, 'edited');
+  showSyncLine();
+  if (syncAt >= lines.length) finishSync();
+}
+function finishSync() {
+  syncAt = -1;
+  lySyncBox.hidden = true;
+  if (player?.playing) player.toggle();
+  renderLyrics(true);
+  lyStatus.textContent = 'Timing saved. Tap a line to check it, or Edit to fine-tune one.';
+}
+lySync.addEventListener('click', startSync);
+lySyncTap.addEventListener('click', syncTap);
+lySyncDone.addEventListener('click', finishSync);
+lySyncUndo.addEventListener('click', () => {
+  if (syncAt <= 0) return;
+  syncAt--;
+  player.seek(Math.max(0, (lyricsOf(current)[syncAt].t) - 3));
+  showSyncLine();
+});
+document.addEventListener('keydown', (e) => {
+  if (syncAt < 0 || e.code !== 'Space' || e.target.closest('input, textarea')) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  syncTap();
+}, true);
 
 // Lyrics saved before they came in English letters (or where the AI step
 // failed) are converted when the song is opened: only the text is sent.
@@ -929,20 +1199,18 @@ async function convertSavedLyrics(song) {
   try {
     const r = await toEnglishLetters(song.lyrics.lines);
     song.lyrics = { ...song.lyrics, lines: r.lines, romanized: r.romanized };
-    saveLyrics(song.id, song.lyrics).catch((err) => console.warn('Could not save lyrics:', err));
+    if ((song.lyrics.source ?? 'ai') === 'ai') song.lyrics.ai = r.lines;
+    saveLyricsNow(song);
   } catch (err) {
     console.warn('Could not convert lyrics:', err);
   } finally {
-    if (current === song) {
-      renderLyrics();
-      // Still not all English letters (e.g. a script only the AI can read): stop retrying this time.
-      converting = song;
-    }
+    if (current === song) renderLyrics();
+    converting = song;   // don't retry until the song is opened again
   }
 }
 
 function updateLyricsNow() {
-  const lines = current?.lyrics?.lines;
+  const lines = lyricsOf(current);
   if (!player || !lines?.length) { lyNow.hidden = true; return; }
   lyNow.hidden = false;
   const t = player.position() + 0.15;
@@ -950,13 +1218,14 @@ function updateLyricsNow() {
   while (lo <= hi) { const m = (lo + hi) >> 1; if (lines[m].t <= t) { i = m; lo = m + 1; } else hi = m - 1; }
   // Between lines (a long gap after one ends) show a rest, then the next line.
   const resting = i < 0 || t > lines[i].end + 2;
-  const key = `${i}${resting}`;
+  const key = `${i}${resting}${lyEditing}`;
   if (key === lyricKey) return;
   lyricKey = key;
   lyCur.textContent = resting ? '♪' : lines[i].text;
   lyNext.textContent = lines[i + 1]?.text ?? '';
-  const items = lyList.querySelectorAll('button');
+  const items = lyList.querySelectorAll(lyEditing ? '.ly-row' : 'button');
   items.forEach((el, k) => el.classList.toggle('now', k === i && !resting));
+  if (lyEditing) return;   // don't scroll under someone's fingers
   const el = items[Math.max(0, i)];
   if (el) lyList.scrollTop = el.offsetTop - lyList.offsetTop - lyList.clientHeight / 2 + el.offsetHeight / 2;
 }
@@ -975,15 +1244,15 @@ async function getLyrics() {
       onProgress: (p) => { if (current === song) lyStatus.textContent = `Writing down the lyrics… ${Math.round(p * 100)}%`; },
     });
     if (current !== song) return;
-    song.lyrics = { lines: r.lines, language: r.language, romanized: r.romanized, made: Date.now() };
-    saveLyrics(song.id, song.lyrics).catch((err) => console.warn('Could not save lyrics:', err));
-    track('lyrics_done', { lines: r.lines.length, language: r.language, sentSec: r.sentSeconds, tookSec: Math.round((performance.now() - t0) / 1000), audioSec: song.audio.duration });
-    lyStatus.textContent = r.lines.length ? LY_TAP : 'No words found in the singing.';
+    song.lyrics = { lines: r.lines, ai: r.lines, source: 'ai', language: r.language, romanized: r.romanized, made: Date.now() };
+    saveLyricsNow(song);
+    track('lyrics_done', { how: 'ai', lines: r.lines.length, language: r.language, sentSec: r.sentSeconds, tookSec: Math.round((performance.now() - t0) / 1000), audioSec: song.audio.duration });
+    lyStatus.textContent = r.lines.length ? LY_AI : 'No words found in the singing.';
   } catch (err) {
     if (current !== song) return;
     if (signal.aborted) { lyStatus.textContent = 'Stopped.'; return; }
     console.error(err);
-    track('lyrics_fail', { reason: String(err?.message || err).slice(0, 160) });
+    track('lyrics_fail', { how: 'ai', reason: String(err?.message || err).slice(0, 160) });
     lyStatus.textContent = `Couldn’t get the lyrics. ${err?.message || ''}`.trim();
   } finally {
     if (lyricsAbort?.signal === signal) lyricsAbort = null;
@@ -993,8 +1262,16 @@ async function getLyrics() {
 
 lyGet.addEventListener('click', getLyrics);
 lyStop.addEventListener('click', () => lyricsAbort?.abort());
+lyPaste.addEventListener('click', () => openSheet('paste'));
+lyEdit.addEventListener('click', () => { lyEditing = !lyEditing; renderLyrics(true); if (!lyEditing) renderLyrics(); });
+lyUseAi.addEventListener('click', () => {
+  const ai = current?.lyrics?.ai;
+  if (!ai?.length) return;
+  setLines(ai.map((l) => ({ ...l })), 'ai');
+  lyStatus.textContent = LY_AI;
+});
 lyLrc.addEventListener('click', () => {
-  const lines = current?.lyrics?.lines;
+  const lines = lyricsOf(current);
   if (!lines?.length) return;
   saveBlob(new Blob([lrcFile(current.name, lines)], { type: 'text/plain' }), `${current.name} – lyrics.lrc`);
 });

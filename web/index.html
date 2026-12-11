@@ -129,16 +129,38 @@
     <section id="lyrics" class="lyrics" aria-labelledby="lyTitle">
       <div class="ch-head">
         <h2 id="lyTitle">Lyrics</h2>
-        <p class="fine" id="lyStatus" aria-live="polite">Written down by AI, so some words may be wrong. Only the singing is sent to Cloudflare’s AI; it isn’t kept there.</p>
+        <p class="fine" id="lyStatus" aria-live="polite">Paste the words from any lyrics site and Unmix times them to the singing, or let the AI write them down. Timing sends only the singing to Cloudflare’s AI; it isn’t kept there.</p>
       </div>
       <div class="ly-now" id="lyNow" hidden aria-hidden="true">
         <p class="ly-cur" id="lyCur"></p>
         <p class="ly-next" id="lyNext"></p>
       </div>
+      <div class="ly-sync" id="lySyncBox" hidden>
+        <p class="fine" id="lySyncNext"></p>
+        <button id="lySyncTap" class="btn btn-primary ly-tap">Now!</button>
+        <div class="ch-actions">
+          <button id="lySyncUndo" class="btn btn-outline">Back one line</button>
+          <button id="lySyncDone" class="btn btn-outline">Done</button>
+        </div>
+      </div>
       <ol id="lyList" class="ly-list" aria-label="Lyrics, tap a line to jump there"></ol>
-      <div class="ch-actions">
-        <button id="lyGet" class="btn btn-outline">Get lyrics</button>
-        <button id="lyStop" class="btn" hidden>Stop</button>
+      <form id="lySheet" class="ly-sheet" hidden>
+        <label for="lyText" id="lySheetLabel">Paste the lyrics, one line per line</label>
+        <textarea id="lyText" rows="9" spellcheck="false" placeholder="Pehla nasha, pehla khumaar&#10;Naya pyaar hai, naya intezaar…"></textarea>
+        <p class="fine" id="lySheetNote">Labels like [Chorus] are dropped and “(x2)” repeats a line. Lyrics with times in them ([01:09.50]) keep those times.</p>
+        <div class="ch-actions">
+          <button type="submit" class="btn btn-primary" id="lySheetOk">Use these lyrics</button>
+          <button type="button" class="btn btn-outline" id="lySheetCancel">Cancel</button>
+        </div>
+      </form>
+      <div class="ch-actions" id="lyActions">
+        <button id="lyPaste" class="btn btn-primary">Paste lyrics</button>
+        <a id="lyFind" class="btn btn-outline" target="_blank" rel="noopener">Find lyrics ↗</a>
+        <button id="lyGet" class="btn btn-outline">Get lyrics with AI</button>
+        <button id="lyStop" class="btn btn-primary" hidden>Stop</button>
+        <button id="lyEdit" class="btn btn-outline" hidden>Edit</button>
+        <button id="lySync" class="btn btn-outline" hidden>Sync by tapping</button>
+        <button id="lyUseAi" class="btn btn-outline" hidden>Use AI’s words</button>
         <button id="lyLrc" class="btn btn-outline" hidden>Download lyrics (.lrc)</button>
       </div>
     </section>

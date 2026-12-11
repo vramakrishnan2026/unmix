@@ -246,6 +246,26 @@ main { flex: 1; padding-bottom: 24px; }
 .ly-next { margin: 0; font-size: 16px; color: var(--muted); min-height: 1.3em; }
 .ly-list { list-style: none; margin: 0; padding: 0; max-height: 240px; overflow-y: auto; border-top: 1px solid var(--rule); scroll-behavior: smooth; }
 .ly-list:empty { display: none; }
-.ly-list button { display: flex; gap: 12px; width: 100%; text-align: left; padding: 7px 4px; border: 0; border-bottom: 1px solid var(--rule); background: none; color: var(--ink); font-size: 15px; }
-.ly-list button small { flex: none; width: 3.2em; color: var(--muted); font-variant-numeric: tabular-nums; padding-top: 1px; }
-.ly-list button.now { font-weight: 800; background: #fff; }
+.ly-list > li:not(.ly-row):not(.ly-add) > button { display: flex; gap: 12px; width: 100%; text-align: left; padding: 7px 4px; border: 0; border-bottom: 1px solid var(--rule); background: none; color: var(--ink); font-size: 15px; }
+.ly-list > li > button > small { flex: none; width: 3.2em; color: var(--muted); font-variant-numeric: tabular-nums; padding-top: 1px; }
+.ly-list > li > button.now { font-weight: 800; background: #fff; }
+
+.ly-sheet { display: flex; flex-direction: column; gap: 8px; }
+.ly-sheet label { font-weight: 700; }
+.ly-sheet textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: 16px; line-height: 1.45; padding: 10px 12px; border: 1.5px solid var(--ink); border-radius: 10px; background: #fff; color: var(--ink); resize: vertical; }
+.ly-sync { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; padding: 12px; border: 1.5px solid var(--ink); border-radius: 12px; background: #fff; }
+.ly-sync .fine { margin: 0; font-size: 15px; }
+.ly-tap { font-size: 22px; padding: 18px 40px; }
+.ly-list.editing { max-height: none; }
+.ly-row { display: flex; align-items: center; gap: 6px; padding: 6px 0; border-bottom: 1px solid var(--rule); }
+.ly-row input { flex: 1; min-width: 0; font: inherit; font-size: 15px; padding: 7px 9px; border: 1px solid var(--rule); border-radius: 8px; background: #fff; color: var(--ink); }
+.ly-row .ly-t { flex: none; min-width: 4.4em; font-variant-numeric: tabular-nums; }
+.ly-row button { flex: none; padding: 6px 9px; border: 1px solid var(--rule); border-radius: 8px; background: none; color: var(--ink); font-size: 14px; }
+.ly-row button.ly-del { color: #a32020; }
+.ly-add { display: flex; gap: 8px; flex-wrap: wrap; padding-top: 8px; }
+.ly-row.now input { font-weight: 800; border-color: var(--ink); }
+@media (max-width: 560px) {
+  .ly-row { flex-wrap: wrap; }
+  .ly-row input { order: 5; flex-basis: 100%; }
+  .ly-row .ly-del { margin-left: auto; }
+}
