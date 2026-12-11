@@ -106,13 +106,14 @@ const TITLES = {
   standard: (n) => `Splitting ${n}`,
   careful: (n) => `Splitting ${n} again, more carefully`,
   high: (n) => `Splitting ${n} with the high-quality model`,
+  mvsep: (n) => `Splitting ${n} with the MVSep model`,
 };
 
 async function startSplit(quality) {
   player?.pause();
   current.retryQuality = quality;
   show('split');
-  splitTitle.textContent = TITLES[quality](current.name);
+  splitTitle.textContent = (TITLES[quality] ?? TITLES.standard)(current.name);
   splitNote.hidden = true;
   retryBtn.hidden = true;
   cancelBtn.textContent = 'Cancel';
@@ -161,7 +162,8 @@ async function startSplit(quality) {
 
 async function runSeparation(quality, audio, signal) {
   const q = QUALITY[quality];
-  if (separator && separator.model !== q.model) await dropSeparator();
+  // Keyed by file: MVSep and High quality share unblend's model name.
+  if (separator && separator.file !== q.file) await dropSeparator();
   if (!separator) {
     const sep = await loadSeparator(quality, {
       forceCpu,
@@ -180,7 +182,7 @@ async function runSeparation(quality, audio, signal) {
         }
       },
     });
-    separator = { model: q.model, sep };
+    separator = { file: q.file, sep };
   }
   const { sep } = separator;
   setBar(0);
