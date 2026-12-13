@@ -1,5 +1,6 @@
 import { loadSeparator, isGpuError, QUALITY, modelBytes, highQualitySupport, isModelSaved } from './model.js';
 import { saveSong, listSongs, getSong, deleteSong, toInt16, toFloat32, saveChords, saveLyrics } from './library.js';
+import { jobKey, loadSections, saveSection, clearJob, clearOldJobs, keepAwake, titleProgress, canNotify, askToNotify, notifyDone } from './resume.js';
 import { fetchLyrics, lrcFile, needsEnglishLetters, toEnglishLetters, parsePasted, alignToSinging } from './lyrics.js';
 import { suggestChords, tidyChordName, chordSheet, chordLabel, CHORD_STYLES, NO_CHORD } from './chords.js';
 import { decodeFile, toAudioBuffer, computePeaks, renderMixToWav, SAMPLE_RATE } from './audio.js';
@@ -58,6 +59,7 @@ splitBar.innerHTML = INKS.map((k) => `<span style="--c:${k.c}"><i></i></span>`).
 const barFills = [...splitBar.querySelectorAll('i')];
 function setBar(fraction) {
   const f = Math.max(0, Math.min(1, fraction));
+  if (abort) titleProgress(f);
   barFills.forEach((el, i) => { el.style.width = `${Math.max(0, Math.min(1, f * INKS.length - i)) * 100}%`; });
   splitBar.setAttribute('aria-valuenow', String(Math.round(f * 100)));
 }
@@ -122,32 +124,49 @@ async function startSplit(quality) {
   abort = new AbortController();
   const { signal } = abort;
   track('split_start', { quality, source: current.source || 'saved', quick: !!current.quick, audioSec: current.audio.duration });
+  keepAwake(true);
+  showNotifyOffer();
 
   try {
     const t0 = performance.now();
     let result, backend;
-    try {
-      ({ result, backend } = await runSeparation(quality, current.audio, signal));
-    } catch (err) {
-      // A graphics-chip failure invalidates the separator; retry once on the CPU
-      // (not possible for the high-quality model, which needs the graphics chip).
-      if (signal.aborted || !isGpuError(err) || forceCpu || QUALITY[quality].gpuOnly) throw err;
-      console.warn('WebGPU failed, retrying on CPU:', err);
-      await dropSeparator();
-      forceCpu = true;
-      ({ result, backend } = await runSeparation(quality, current.audio, signal));
+    for (let attempt = 0; ; attempt++) {
+      try {
+        ({ result, backend } = await runSeparation(quality, current.audio, signal));
+        break;
+      } catch (err) {
+        if (signal.aborted) throw err;
+        // The page was paused (phone app switch, screen lock) or the graphics chip
+        // dropped out: load the model again and carry on from the last saved section.
+        if (attempt < 2 && (lastRunProgressed || wasHidden) && !(isGpuError(err) && /validation|limit|exceeds/i.test(err?.message || ''))) {
+          console.warn('Split interrupted, continuing:', err);
+          track('split_resume', { quality, reason: String(err?.message || err).slice(0, 160) });
+          await dropSeparator();
+          setStatus('Continuing where it stopped…');
+          continue;
+        }
+        // A graphics-chip failure invalidates the separator; retry once on the CPU
+        // (not possible for the high-quality model, which needs the graphics chip).
+        if (!isGpuError(err) || forceCpu || QUALITY[quality].gpuOnly) throw err;
+        console.warn('WebGPU failed, retrying on CPU:', err);
+        await dropSeparator();
+        forceCpu = true;
+      }
     }
     const secs = ((performance.now() - t0) / 1000).toFixed(1);
     track('split_done', { quality, backend, audioSec: current.audio.duration, tookSec: +secs, quick: !!current.quick });
     abort = null;
     current.quality = quality;
     current.done = true;
+    notifyDone('Your song is split', `${current.name} is ready in Unmix.`);
     openMixer(result.stems);
     statsEl.textContent = `Split ${fmt(current.audio.duration)} of audio in ${secs} s on this device’s ${backend === 'webgpu' ? 'graphics chip' : 'CPU'}.`;
     remember(result.stems);
   } catch (err) {
     abort = null;
     await dropSeparator(); // a cancelled or failed run leaves the separator unusable
+    titleProgress(null);
+    keepAwake(false);
     if (signal.aborted) { track('split_cancel', { quality }); show(current.done ? 'mix' : 'pick'); return; }
     console.error(err);
     let msg = err?.message || String(err);
@@ -161,7 +180,92 @@ async function startSplit(quality) {
     setStatus(msg, true);
     retryBtn.hidden = false;
     cancelBtn.textContent = 'Back';
+  } finally {
+    titleProgress(null);
+    keepAwake(false);
+    notifyBtn.hidden = true;
   }
+}
+
+// ---- Splitting in sections, each saved as it finishes (see resume.js).
+const SECTION_S = 45, CONTEXT_S = 3, FADE_S = 0.5;
+let lastRunProgressed = false, wasHidden = false;
+document.addEventListener('visibilitychange', () => { if (document.hidden && abort) wasHidden = true; });
+clearOldJobs();
+
+const notifyBtn = $('notifyBtn');
+function showNotifyOffer() {
+  wasHidden = false;
+  notifyBtn.hidden = !canNotify() || Notification.permission === 'granted';
+  notifyBtn.textContent = 'Notify me when it’s done';
+  notifyBtn.disabled = false;
+}
+notifyBtn.addEventListener('click', async () => {
+  const ok = await askToNotify();
+  notifyBtn.textContent = ok ? 'You’ll get a notification' : 'Notifications are blocked';
+  notifyBtn.disabled = true;
+});
+
+function sliceAudio(audio, from, to) {
+  const out = new AudioBuffer({ length: to - from, numberOfChannels: audio.numberOfChannels, sampleRate: audio.sampleRate });
+  for (let c = 0; c < audio.numberOfChannels; c++) out.copyToChannel(audio.getChannelData(c).subarray(from, to), c);
+  return out;
+}
+
+/**
+ * Split the song section by section. Each section is split with a few seconds
+ * of the song either side for context; neighbours blend over half a second.
+ * Finished sections are saved, so a split that stops can carry on.
+ */
+async function separateInSections(sep, audio, q, quality, signal, onProgress) {
+  const sr = audio.sampleRate, n = audio.length;
+  const sec = SECTION_S * sr, ctx = CONTEXT_S * sr, fade = Math.round(FADE_S * sr);
+  const bounds = [];
+  for (let s0 = 0; s0 < n; s0 += sec) bounds.push([s0, Math.min(n, s0 + sec)]);
+  if (bounds.length > 1 && bounds.at(-1)[1] - bounds.at(-1)[0] < 10 * sr) bounds.at(-2)[1] = bounds.pop()[1];
+  const key = jobKey(audio, quality);
+  const saved = await loadSections(key);
+  const out = {};
+  const place = (i, stems) => {
+    const [s0, e0] = bounds[i];
+    const lead = i > 0 ? Math.min(fade, s0) : 0;        // samples before s0 to blend with the section before
+    for (const [name, raw] of Object.entries(stems)) {
+      const dst = (out[name] ??= new Float32Array(n * 2));
+      const scale = raw instanceof Int16Array ? 1 / 32767 : 1;
+      const start = (s0 - lead) * 2;
+      for (let k = 0; k < raw.length; k++) {
+        const v = raw[k] * scale, at = start + k;
+        if (k < lead * 2) { const w = (k >> 1) / lead; dst[at] = dst[at] * (1 - w) + v * w; } else dst[at] = v;
+      }
+    }
+  };
+  const resumed = bounds.filter((_, i) => saved.has(i)).length;
+  const t0 = performance.now();
+  let doneHere = 0;
+  for (let i = 0; i < bounds.length; i++) {
+    const [s0, e0] = bounds[i];
+    if (saved.has(i)) { place(i, saved.get(i).stems); onProgress((i + 1) / bounds.length, i, bounds.length, resumed, null); continue; }
+    const from = Math.max(0, s0 - ctx), to = Math.min(n, e0 + ctx);
+    const lead = i > 0 ? Math.min(fade, s0) : 0;
+    const r = await sep.separate(sliceAudio(audio, from, to), {
+      signal,
+      shifts: q.shifts,
+      onProgress: (p) => {
+        const elapsed = (performance.now() - t0) / 1000, partsDone = doneHere + p.fraction;
+        const left = partsDone > 0.05 ? (elapsed / partsDone) * (bounds.length - i - p.fraction) : NaN;
+        onProgress((i + p.fraction) / bounds.length, i, bounds.length, resumed, left);
+      },
+    });
+    // Keep this section (plus its half-second lead-in), drop the context.
+    const keep = {};
+    for (const [name, f] of Object.entries(r.stems)) keep[name] = f.slice((s0 - lead - from) * 2, (e0 - from) * 2);
+    place(i, keep);
+    lastRunProgressed = true;
+    doneHere++;
+    if (bounds.length > 1) await saveSection(key, i, keep);
+  }
+  clearJob(key);
+  return { stems: out };
 }
 
 async function runSeparation(quality, audio, signal) {
@@ -191,17 +295,12 @@ async function runSeparation(quality, audio, signal) {
   const { sep } = separator;
   setBar(0);
   setStatus('Splitting…');
-  const t0 = performance.now();
-  const result = await sep.separate(audio, {
-    signal,
-    shifts: q.shifts,
-    onProgress: (p) => {
-      setBar(p.fraction);
-      const part = `Part ${Math.min(p.segIdx, p.totalSegs)} of ${p.totalSegs}`;
-      const elapsed = (performance.now() - t0) / 1000;
-      const left = p.fraction > 0.05 ? elapsed / p.fraction - elapsed : NaN;
-      setStatus(Number.isFinite(left) && p.fraction < 1 ? `${part} · about ${Math.max(1, Math.round(left))} seconds left` : part);
-    },
+  lastRunProgressed = false;
+  const result = await separateInSections(sep, audio, q, quality, signal, (fraction, i, total, resumed, left) => {
+    setBar(fraction);
+    const part = total > 1 ? `Section ${i + 1} of ${total}` : 'Splitting';
+    const again = resumed ? ` (carried on from section ${resumed + 1})` : '';
+    setStatus(Number.isFinite(left) && fraction < 1 ? `${part}${again} · about ${fmtLeft(left)} left` : `${part}${again}`);
   });
   return { result, backend: sep.backend };
 }
@@ -1308,3 +1407,8 @@ lyLrc.addEventListener('click', () => {
   if (!lines?.length) return;
   saveBlob(new Blob([lrcFile(current.name, lines)], { type: 'text/plain' }), `${current.name} – lyrics.lrc`);
 });
+
+function fmtLeft(sec) {
+  sec = Math.max(1, Math.round(sec));
+  return sec < 90 ? `${sec} second${sec === 1 ? '' : 's'}` : `${Math.round(sec / 60)} minutes`;
+}

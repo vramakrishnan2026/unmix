@@ -64,6 +64,26 @@ chord, or add one at the playhead. They are saved with the song. Downloading
 the backing track puts each chord in the WAV as a cue marker (cue + LIST/adtl
 labl chunks) and also saves a plain-text chord sheet.
 
+## Splitting in the background, and carrying on
+
+Splitting runs in the page, so the browser decides whether it keeps running:
+phones freeze a page whose app is in the background, and a frozen page can
+lose its graphics chip. So (`web/resume.js`):
+
+- Songs longer than 55 s are split in 45 s sections, each with 3 s of the song
+  either side for context; neighbours blend over 0.5 s. Each finished section
+  is saved (IndexedDB `unmix-jobs`, as 16-bit audio, keyed by a fingerprint of
+  the song's audio and the model) and deleted when the split finishes; leftover
+  progress is cleared after a week.
+- If the split stops partway (graphics chip lost after the page was paused,
+  for example), Unmix loads the model again and carries on from the last saved
+  section, up to twice. If the page was closed, choosing the same song again
+  picks up from there too ("carried on from section N").
+- While splitting, the screen is kept awake (Screen Wake Lock) so a phone
+  doesn't lock mid-way, the tab title shows the progress ("42% · Splitting"),
+  and on computers "Notify me when it's done" sends a notification if the tab
+  is in the background when it finishes.
+
 ## Lyrics
 
 The one feature that sends anything off the device, and only when the person
