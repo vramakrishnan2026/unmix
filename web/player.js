@@ -43,9 +43,16 @@ export class Player {
     return this.loopOn && this.loop && this.loop.b - this.loop.a > 0.2;
   }
 
+  /** Seconds between a sample being scheduled and it reaching the ears (speakers, Bluetooth…). */
+  latency() {
+    const l = this.ctx.outputLatency || this.ctx.baseLatency || 0;
+    return Number.isFinite(l) ? Math.min(0.6, Math.max(0, l)) : 0;
+  }
+
+  /** Where the song is, as heard: chords, lyrics and the piano guide follow this. */
   position() {
     if (!this.playing) return this.offset;
-    const elapsed = Math.max(0, this.ctx.currentTime - this.startedAt);
+    const elapsed = Math.max(0, this.ctx.currentTime - this.startedAt - this.latency());
     if (this.looping) {
       const { a, b } = this.loop;
       const into = this.offset - a + elapsed;

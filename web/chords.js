@@ -12,7 +12,7 @@ const MODEL_URL = '/basic-pitch/model.json';
 // Basic Pitch constants (from basic_pitch/constants.py).
 const RATE = 22050;
 const FFT_HOP = 256;
-export const FPS = Math.floor(RATE / FFT_HOP); // 86 frames a second
+export const FPS = RATE / FFT_HOP; // 86.13 frames a second (not a whole number)
 const WINDOW = RATE * 2 - FFT_HOP; // 43844 samples per model call
 const OVERLAP_FRAMES = 30;
 const HALF_OVERLAP = OVERLAP_FRAMES / 2;
@@ -90,8 +90,13 @@ export async function noteFrames(audio, onProgress, signal, { onsets = null } = 
   padded.set(audio, OVERLAP / 2);
   const windows = Math.ceil(padded.length / HOP);
   const wanted = Math.floor(audio.length * (FPS / RATE));
-  const frames = [];
-  for (let w = 0; w < windows && frames.length < wanted; w++) {
+  // Each model window gives a few more frames than the audio it moves on by
+  // (142 frames for 141.3 frames' worth), so frames can't simply be strung
+  // together: that drifts late by about half a percent (a second after three
+  // minutes). Instead each frame goes to the slot for the time it stands for.
+  const frames = new Array(wanted);
+  const onRows = onsets ? new Array(wanted) : null;
+  for (let w = 0; w < windows; w++) {
     if (signal?.aborted) throw new DOMException('Cancelled', 'AbortError');
     onProgress?.(w / windows);
     const chunk = new Float32Array(WINDOW);
@@ -105,12 +110,24 @@ export async function noteFrames(audio, onProgress, signal, { onsets = null } = 
     });
     const rows = await out.array();
     out.dispose();
-    const onRows = on ? await on.array() : null;
+    const onArr = on ? await on.array() : null;
     on?.dispose();
-    rows.forEach((r, i) => { if (frames.length < wanted) { frames.push(r); if (onsets) onsets.push(onRows[i]); } });
+    rows.forEach((r, k) => {
+      const at = Math.round((w * HOP + (k + HALF_OVERLAP) * FFT_HOP - OVERLAP / 2) / FFT_HOP);
+      if (at < 0 || at >= wanted || frames[at]) return;
+      frames[at] = r;
+      if (onRows) onRows[at] = onArr[k];
+    });
+    if (w * HOP - OVERLAP / 2 > audio.length) break;
     await new Promise((r) => setTimeout(r, 0)); // keep the page responsive
   }
   onProgress?.(1);
+  // Fill any slot no frame landed in with the one before it.
+  for (let f = 0; f < wanted; f++) {
+    if (!frames[f]) frames[f] = frames[f - 1] || new Array(88).fill(0);
+    if (onRows && !onRows[f]) onRows[f] = onRows[f - 1] || new Array(88).fill(0);
+  }
+  if (onsets) for (const r of onRows) onsets.push(r);
   return frames;
 }
 

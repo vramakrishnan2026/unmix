@@ -1117,7 +1117,7 @@ function scheduleTune(t, notes) {
     const key = `${tuneSession}:${k}`;
     if (tuneSent.has(key)) continue;
     tuneSent.add(key);
-    const n = notes[k], when = ctx.currentTime + Math.max(0, n.t - t), f = 440 * 2 ** ((n.m - 69) / 12);
+    const n = notes[k], when = ctx.currentTime - player.latency() + Math.max(0, n.t - t), f = 440 * 2 ** ((n.m - 69) / 12); // t is the heard time
     const g = ctx.createGain();
     g.gain.setValueAtTime(0, when);
     g.gain.linearRampToValueAtTime(0.22, when + 0.008);
