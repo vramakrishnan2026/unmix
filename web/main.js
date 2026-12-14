@@ -5,6 +5,7 @@ import { fetchLyrics, lrcFile, needsEnglishLetters, toEnglishLetters, parsePaste
 import { suggestChords, tidyChordName, chordSheet, chordLabel, CHORD_STYLES, NO_CHORD } from './chords.js';
 import { decodeFile, toAudioBuffer, computePeaks, renderMixToWav, SAMPLE_RATE } from './audio.js';
 import { Player } from './player.js';
+import { setupAbout } from './about.js';
 import { setupRecording, recBusy, stopRecording, songOpened, songDeleted, voiceRowInfo } from './record-ui.js';
 import { track, reportStorage } from './telemetry.js';
 
@@ -47,6 +48,7 @@ function show(view) {
   newSongBtn.hidden = view === 'pick';
   libraryEl.hidden = view !== 'pick' || !libList.children.length;
   catalogueEl.hidden = view !== 'pick';
+  if (view !== 'pick') document.getElementById('about').hidden = true;
   window.scrollTo(0, 0);
 }
 
@@ -1447,3 +1449,4 @@ function fmtLeft(sec) {
 }
 
 setupRecording({ getPlayer: () => player, getSong: () => current, drawAll, setVoiceRow, downloadMix, saveBlob, statsEl });
+setupAbout();

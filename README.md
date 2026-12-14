@@ -157,6 +157,12 @@ a time on the same clock the song plays on, and takes are saved in IndexedDB
 
 ## Stats page (/admin)
 
+**About you** (`web/about.js`): an optional card on the first screen (and a
+footer link) asks for an age group (5–8 up to over 60) and a first name. For
+under-18s the name is only sent if they tick that a parent or guardian said
+it's OK. It's stored per browser in the `people` table and shown on /admin as
+age groups and a People list with city and country.
+
 The app sends small anonymous reports to `POST /api/event` (src/stats.js):
 visits, splits (quality, graphics chip or CPU, time taken), chords, downloads,
 Jamendo searches, errors, and how much each browser keeps in Your songs. No

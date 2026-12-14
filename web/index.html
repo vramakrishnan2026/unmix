@@ -22,6 +22,27 @@
 
 <main>
   <!-- 1. Choose a song -->
+  <form id="about" class="about" hidden aria-labelledby="aboutTitle">
+    <div class="about-head">
+      <h2 id="aboutTitle">About you</h2>
+      <p class="fine">Optional. It helps us see who Unmix is for. We keep your age group and first name with your rough city, and nothing else about you.</p>
+    </div>
+    <fieldset class="about-ages">
+      <legend class="rec-label">How old are you?</legend>
+      <div class="chips" id="aboutAges"></div>
+    </fieldset>
+    <label class="about-name" id="aboutNameRow" hidden>
+      <span class="rec-label">First name or nickname</span>
+      <input id="aboutName" type="text" maxlength="30" autocomplete="given-name" autocapitalize="words" spellcheck="false">
+    </label>
+    <label class="about-ok" id="aboutOkRow" hidden><input type="checkbox" id="aboutOk"> A parent or guardian says it’s OK to share my first name</label>
+    <p class="fine" id="aboutKidNote" hidden>Under 18? Ask a grown-up before you type your name. You can leave it empty.</p>
+    <div class="ch-actions">
+      <button type="submit" class="btn btn-primary" id="aboutSave" disabled>Save</button>
+      <button type="button" class="btn btn-outline" id="aboutSkip">Not now</button>
+    </div>
+  </form>
+
   <section id="viewPick" class="view pick">
     <div class="pick-hero" aria-hidden="true">
         <svg viewBox="0 0 350 140" preserveAspectRatio="none" style="transform: translate(0px, 0px)"><path d="M4.4 47.1v45.8M13.1 34.0v72.0M21.9 28.1v83.8M30.6 26.2v87.6M39.4 36.8v66.5M48.1 40.4v59.2M56.9 59.4v21.2M65.6 60.3v19.3M74.4 45.7v48.6M83.1 36.4v67.3M91.9 16.6v106.7M100.6 37.0v66.1M109.4 25.9v88.3M118.1 40.6v58.8M126.9 46.1v47.9M135.6 55.0v30.0M144.4 56.2v27.5M153.1 49.9v40.2M161.9 47.8v44.3M170.6 35.3v69.4M179.4 39.7v60.6M188.1 53.6v32.9M196.9 50.6v38.8M205.6 56.2v27.5M214.4 34.4v71.2M223.1 38.9v62.2M231.9 40.4v59.2M240.6 13.5v113.0M249.4 43.1v53.7M258.1 52.7v34.7M266.9 55.6v28.8M275.6 50.4v39.2M284.4 52.4v35.1M293.1 34.9v70.2M301.9 38.6v62.9M310.6 32.7v74.6M319.4 46.1v47.8M328.1 39.0v62.0M336.9 50.3v39.4M345.6 28.6v82.8" stroke="#0078BF"></path></svg>
@@ -336,7 +357,7 @@
   </div>
 </main>
 
-<footer class="credit fine">Separation model: HTDemucs 6-stem (Meta), run with the <a href="https://github.com/Ryan5453/unblend" target="_blank" rel="noopener">unblend</a> library (MIT). Chord suggestions: <a href="https://github.com/spotify/basic-pitch-ts" target="_blank" rel="noopener">Basic Pitch</a> (Spotify, Apache-2.0). Unmix counts anonymous usage (no names, songs, files, recordings or IP addresses; only the rough city and country) to keep this free service running.</footer>
+<footer class="credit fine"><button type="button" class="link about-link" id="aboutOpen">About you</button> · Separation model: HTDemucs 6-stem (Meta), run with the <a href="https://github.com/Ryan5453/unblend" target="_blank" rel="noopener">unblend</a> library (MIT). Chord suggestions: <a href="https://github.com/spotify/basic-pitch-ts" target="_blank" rel="noopener">Basic Pitch</a> (Spotify, Apache-2.0). Unmix counts anonymous usage (no names, songs, files, recordings or IP addresses; only the rough city and country, plus an age group and first name if you choose to share them) to keep this free service running.</footer>
 <script type="module" src="./main.js"></script>
 </body>
 </html>

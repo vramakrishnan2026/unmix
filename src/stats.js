@@ -15,7 +15,7 @@ const EVENT_TYPES = new Set([
   'visit', 'split_start', 'split_done', 'split_fail', 'split_cancel',
   'chords_done', 'chords_fail', 'chord_edit', 'download', 'sheet_download',
   'open_saved', 'jamendo_search', 'storage', 'lyrics_done', 'lyrics_fail',
-  'record_start', 'record_done', 'download_voice', 'voice_delay',
+  'record_start', 'record_done', 'download_voice', 'voice_delay', 'about',
 ]);
 
 const day = (ms = Date.now()) => new Date(ms).toISOString().slice(0, 10);
@@ -27,6 +27,7 @@ function init(db) {
     db.prepare('CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY, ts INTEGER NOT NULL, day TEXT NOT NULL, type TEXT NOT NULL, vid TEXT, country TEXT, data TEXT)'),
     db.prepare('CREATE INDEX IF NOT EXISTS events_day ON events (day, type)'),
     db.prepare('CREATE TABLE IF NOT EXISTS requests (day TEXT NOT NULL, route TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, bytes INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, route))'),
+    db.prepare('CREATE TABLE IF NOT EXISTS people (vid TEXT PRIMARY KEY, ts INTEGER NOT NULL, first_ts INTEGER NOT NULL, age TEXT, name TEXT, parent_ok INTEGER, device TEXT, country TEXT, city TEXT)'),
     db.prepare('CREATE TABLE IF NOT EXISTS storage (vid TEXT PRIMARY KEY, ts INTEGER NOT NULL, day TEXT NOT NULL, songs INTEGER, mb REAL, usage_mb REAL, quota_mb REAL, persisted INTEGER, device TEXT, country TEXT)'),
   ]).then(() => db.prepare('ALTER TABLE events ADD COLUMN city TEXT').run().catch(() => { /* already there */ }))
     .catch((err) => { ready = null; throw err; });
@@ -62,7 +63,13 @@ export async function recordEvent(request, env, ctx) {
       if (!e || !EVENT_TYPES.has(e.type)) continue;
       const vid = typeof e.vid === 'string' ? e.vid.slice(0, 40) : null;
       const data = clean(e.data);
-      if (e.type === 'storage') {
+      if (e.type === 'about') {
+        if (!vid) continue;
+        const age = /^(5-8|9-12|13-17|18-24|25-40|41-60|60\+)$/.test(data.age) ? data.age : null;
+        const name = typeof data.name === 'string' ? data.name.replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 30) || null : null;
+        stmts.push(env.DB.prepare('INSERT INTO people (vid, ts, first_ts, age, name, parent_ok, device, country, city) VALUES (?1, ?2, ?2, ?3, ?4, ?5, ?6, ?7, ?8) ON CONFLICT (vid) DO UPDATE SET ts = ?2, age = ?3, name = ?4, parent_ok = ?5, device = ?6, country = ?7, city = ?8')
+          .bind(vid, now, age, name, data.parentOk ? 1 : 0, str(data.device), country, city));
+      } else if (e.type === 'storage') {
         stmts.push(env.DB.prepare('INSERT INTO storage (vid, ts, day, songs, mb, usage_mb, quota_mb, persisted, device, country) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10) ON CONFLICT (vid) DO UPDATE SET ts = ?2, day = ?3, songs = ?4, mb = ?5, usage_mb = ?6, quota_mb = ?7, persisted = ?8, device = ?9, country = ?10')
           .bind(vid, now, day(now), num(data.songs), num(data.mb), num(data.usageMb), num(data.quotaMb), data.persisted ? 1 : 0, str(data.device), country));
       } else {
@@ -190,6 +197,10 @@ export async function stats(env, days, login) {
     await db.batch([db.prepare('DELETE FROM events WHERE day < ?1').bind(cut), db.prepare('DELETE FROM requests WHERE day < ?1').bind(cut)]);
   }
 
+  const [people, byAge] = await Promise.all([
+    all('SELECT ts, first_ts AS firstTs, age, name, device, country, city FROM people ORDER BY ts DESC LIMIT 200'),
+    all(`SELECT COALESCE(age, '?') AS k, COUNT(*) AS n FROM people GROUP BY k ORDER BY n DESC`),
+  ]);
   const [daily, totals, byQuality, byBackend, bySource, byDevice, byCountry, byCity, timing, lifted, errors, reqDaily, reqRoutes, storage, storageBuckets, sizeMeta] = await Promise.all([
     all(`SELECT day,
         COUNT(DISTINCT CASE WHEN type = 'visit' THEN vid END) AS visitors,
@@ -243,6 +254,7 @@ export async function stats(env, days, login) {
   return {
     login, days, from, generated: Date.now(),
     daily, totals, byQuality, byBackend, bySource, byDevice, byCountry, byCity, timing, lifted, errors,
+    people, byAge,
     requests: { today, limit: FREE_REQUESTS_PER_DAY, daily: reqDaily, routes: reqRoutes },
     storage, storageBuckets,
     database: { bytes: sizeMeta?.size_after ?? null, limitBytes: 5e9 },

@@ -112,6 +112,16 @@ export const ADMIN_PAGE = `<!doctype html>
       <ul class="bars" id="bStorage" style="margin-top:22px;max-width:40rem"></ul>
     </section>
 
+    <section class="grid2">
+      <div><h2>Age groups</h2><p class="sub">From the optional "About you" card, all time.</p><ul class="bars" id="bAge"></ul></div>
+    </section>
+
+    <section>
+      <h2>People</h2>
+      <p class="sub">Everyone who filled in "About you", most recently seen first. Names of under-18s appear only when they ticked that a parent said it's OK.</p>
+      <div class="scroll"><table id="people"><thead><tr><th>Name</th><th>Age</th><th>City</th><th>Country</th><th>Device</th><th>First seen</th><th>Last seen</th></tr></thead><tbody></tbody></table></div>
+    </section>
+
     <section>
       <h2>Recent problems</h2>
       <p class="sub">Failed splits and chord suggestions, newest first.</p>
@@ -267,6 +277,10 @@ async function load() {
   ]);
   const order = ['none', 'under 100 MB', '100–500 MB', '0.5–2 GB', 'over 2 GB'];
   bars($('bStorage'), order.map((k) => ({ label: k === 'none' ? 'No songs' : k, n: (s.storageBuckets.find((b) => b.k === k) || {}).n || 0 })).filter((r) => r.n), 'var(--purple)');
+
+  bars($('bAge'), s.byAge || [], 'var(--green)');
+  const when = (t) => new Date(t).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  rowsInto($('people'), (s.people || []).map((p) => [p.name || '–', p.age || '–', p.city || '–', p.country || '–', label(p.device), when(p.firstTs), when(p.ts)]));
 
   rowsInto($('errors'), s.errors.map((e) => [new Date(e.ts).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }),
     label(e.type) + (e.quality ? ' (' + label(e.quality) + ')' : ''), label(e.device), e.country || '–', e.reason || '–']));

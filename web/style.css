@@ -344,3 +344,14 @@ main { flex: 1; padding-bottom: 24px; }
 .rec-amount input { flex: 1; accent-color: #D7263D; min-width: 0; }
 .rec-amount output { width: 44px; text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); }
 .rec-amount.off { opacity: .45; }
+
+/* About you */
+.about { display: flex; flex-direction: column; gap: 14px; margin: 18px 0 4px; padding: 18px; border-radius: 14px; border: 1.5px solid var(--ink); background: #fff; max-width: 40rem; }
+.about-head h2 { margin: 0 0 4px; font-weight: 900; font-stretch: 112%; font-size: 22px; line-height: 1.15; }
+.about-ages { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.about-name { display: flex; flex-direction: column; gap: 6px; }
+.about-name input { height: 44px; border-radius: 10px; border: 1.5px solid var(--ink); padding: 0 12px; font: inherit; font-size: 17px; background: var(--paper); max-width: 20rem; }
+.about-ok { display: flex; align-items: flex-start; gap: 8px; font-size: 14px; }
+.about-ok input { width: 18px; height: 18px; margin-top: 2px; accent-color: var(--ink); flex: none; }
+.about-link { padding: 0; font-size: inherit; font-weight: 600; }
+.about .chips { flex-wrap: wrap; overflow: visible; }
