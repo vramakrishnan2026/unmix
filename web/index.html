@@ -117,6 +117,7 @@
           <button id="chFind" class="btn btn-outline">Suggest chords</button>
           <button id="chAdd" class="btn btn-outline" hidden>Add chord here</button>
           <button id="chSheet" class="btn btn-outline" hidden>Chord sheet</button>
+          <button id="pianoBtn" class="btn btn-outline" aria-pressed="true" hidden>Piano guide</button>
         </div>
       </div>
       <div class="ch-now" id="chNow" hidden aria-hidden="true">
@@ -124,6 +125,11 @@
         <span class="ch-next">next <b id="chNext"></b></span>
       </div>
       <ol id="chList" class="ch-list" aria-label="Chord changes"></ol>
+      <div class="piano" id="pianoBox" hidden>
+        <p class="piano-say" id="pianoSay" aria-live="polite"></p>
+        <div class="pk" id="piano" aria-hidden="true"></div>
+        <p class="fine piano-legend"><span class="sw sw-rh"></span>Right hand <span class="sw sw-lh"></span>Left hand <span class="sw sw-nx"></span>Next chord</p>
+      </div>
       <form id="chEdit" class="ch-edit" hidden>
         <label for="chEditName">Chord at <span id="chEditAt">0:00</span></label>
         <input id="chEditName" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="16" placeholder="e.g. C/E">

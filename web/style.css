@@ -373,3 +373,26 @@ main { flex: 1; padding-bottom: 24px; }
 .dock .round { width: 52px; height: 52px; }
 @media (max-width: 420px) { .dock-rec #dockRecLabel { display: none; } .dock-rec { width: 48px; padding: 0; } }
 @media (min-width: 900px) { .dock-in { padding: 12px 32px; } .dock .round { width: 56px; height: 56px; } }
+
+/* Piano guide */
+.piano { display: flex; flex-direction: column; gap: 8px; }
+.piano-say { margin: 0; font-size: 15px; }
+.piano-say b { font-weight: 800; }
+.pk { position: relative; height: 120px; overflow-x: auto; }
+.pk-keys { position: relative; height: 100%; min-width: 560px; }
+.pk-w, .pk-b { position: absolute; top: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; transition: background .12s; }
+.pk-w { height: 100%; background: #fff; border: 1px solid var(--ink); border-radius: 0 0 6px 6px; box-sizing: border-box; padding-bottom: 6px; gap: 4px; }
+.pk-w + .pk-w { border-left-width: 0; }
+.pk-b { height: 62%; background: var(--ink); border-radius: 0 0 4px 4px; z-index: 1; padding-bottom: 6px; }
+.pk-name { font-size: 11px; color: var(--muted); font-weight: 600; }
+.pk-dot { width: 12px; height: 12px; border-radius: 50%; visibility: hidden; }
+.pk-w.rh { background: #FF6C2F; } .pk-b.rh { background: #D9480F; }
+.pk-w.lh { background: #765BA7; } .pk-b.lh { background: #4E3A75; }
+.pk-w.rh .pk-name, .pk-w.lh .pk-name { color: #fff; }
+.pk-w.next .pk-dot, .pk-b.next .pk-dot { visibility: visible; background: transparent; border: 2.5px solid #FF6C2F; }
+.pk-b.next .pk-dot { border-color: #FFB08F; }
+.piano-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+.sw { display: inline-block; width: 14px; height: 14px; border-radius: 3px; margin-left: 8px; }
+.sw:first-child { margin-left: 0; }
+.sw-rh { background: #FF6C2F; } .sw-lh { background: #765BA7; } .sw-nx { border: 2.5px solid #FF6C2F; border-radius: 50%; }
+@media (min-width: 900px) { .pk { height: 140px; } }

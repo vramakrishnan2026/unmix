@@ -6,6 +6,7 @@ import { suggestChords, tidyChordName, chordSheet, chordLabel, CHORD_STYLES, NO_
 import { decodeFile, toAudioBuffer, computePeaks, renderMixToWav, SAMPLE_RATE } from './audio.js';
 import { Player } from './player.js';
 import { setupAbout } from './about.js';
+import { chordKeys, makeKeyboard } from './piano.js';
 import { setupRecording, recBusy, stopRecording, songOpened, songDeleted, voiceRowInfo } from './record-ui.js';
 import { track, reportStorage } from './telemetry.js';
 
@@ -929,7 +930,7 @@ function chordAt(t) {
 }
 
 function updateChordNow() {
-  if (!player || !view.length) { chNow.hidden = true; return; }
+  if (!player || !view.length) { chNow.hidden = true; if (typeof showPiano === "function") showPiano(-1); return; }
   const i = chordAt(player.position());
   chNow.hidden = false;
   chAdd.textContent = `Add chord at ${fmt(player.position())}`;
@@ -944,8 +945,34 @@ function updateChordNow() {
     const end = view[k + 1]?.t ?? player.duration;
     el.classList.toggle('in-loop', !!loop && end > loop.a && view[k].t < loop.b);
   });
+  showPiano(i);
   const chip = chips[Math.max(0, i)];
   if (chip) chList.scrollLeft = chip.offsetLeft - chList.clientWidth / 2 + chip.offsetWidth / 2;
+}
+
+// ---- Piano guide: which keys to press for the chord that's playing ----------
+const pianoBox = $('pianoBox'), pianoBtn = $('pianoBtn'), pianoSay = $('pianoSay');
+const keyboard = makeKeyboard($('piano'));
+let pianoOn = true;
+try { pianoOn = localStorage.getItem('unmix-piano') !== 'off'; } catch { /* storage off */ }
+pianoBtn.addEventListener('click', () => {
+  pianoOn = !pianoOn;
+  try { localStorage.setItem('unmix-piano', pianoOn ? 'on' : 'off'); } catch { /* storage off */ }
+  chordIdx = -2;
+  updateChordNow();
+});
+function showPiano(i) {
+  pianoBtn.hidden = !view.length;
+  pianoBtn.setAttribute('aria-pressed', String(pianoOn));
+  pianoBox.hidden = !pianoOn || !view.length;
+  if (pianoBox.hidden) return;
+  const easy = chordStyle === 'easy';
+  const now = i >= 0 ? chordKeys(view[i].name, easy) : null;
+  const next = chordKeys(view[i + 1]?.name, easy);
+  keyboard.show(now, next);
+  pianoSay.textContent = '';
+  if (!now) { pianoSay.textContent = i < 0 ? 'Get ready for the first chord.' : 'No chord here: rest.'; return; }
+  pianoSay.append(`${view[i].name}: right hand `, Object.assign(document.createElement('b'), { textContent: now.names.right.join(' ') }), ', left hand ', Object.assign(document.createElement('b'), { textContent: now.names.left.join(' ') }));
 }
 
 function openEditor(index, atTime) {

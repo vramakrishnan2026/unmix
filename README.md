@@ -64,6 +64,14 @@ chord, or add one at the playhead. They are saved with the song. Downloading
 the backing track puts each chord in the WAV as a cue marker (cue + LIST/adtl
 labl chunks) and also saves a plain-text chord sheet.
 
+## Piano guide
+
+Under the chords, a three-octave keyboard (`web/piano.js`) lights up the keys
+for the chord that's playing: right hand in orange from middle C, left hand
+(the bass note, or the note after the slash) in purple an octave lower, and
+the next chord's keys marked with rings. With Easy chords it lights only the
+root note. "Piano guide" turns it on or off (remembered per browser).
+
 ## Splitting in the background, and carrying on
 
 Splitting runs in the page, so the browser decides whether it keeps running:
