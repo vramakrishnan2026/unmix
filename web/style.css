@@ -287,7 +287,8 @@ main { flex: 1; padding-bottom: 24px; }
 .rec-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .rec-label { font-size: 14px; font-weight: 700; }
 .btn-sm { min-height: 40px; padding: 0 14px; font-size: 14px; }
-.rec-select { height: 44px; border-radius: 10px; border: 1.5px solid var(--rule); padding: 0 10px; font: inherit; font-size: 15px; background: #fff; color: var(--ink); min-width: 0; width: 100%; }
+.rec-select { -webkit-appearance: none; appearance: none; height: 44px; border-radius: 10px; border: 1.5px solid var(--rule); padding: 0 38px 0 12px; font: inherit; font-size: 15px; color: var(--ink); min-width: 0; width: 100%; text-overflow: ellipsis;
+  background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%231D1D24' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 14px center; }
 .rec-meter-row { display: flex; align-items: center; gap: 10px; }
 .rec-meter { flex: 1; height: 12px; border-radius: 6px; background: #ECEBE6; overflow: hidden; }
 .rec-meter i { display: block; height: 100%; width: 0; background: #00A95C; transition: width .06s linear; }
@@ -412,7 +413,13 @@ main { flex: 1; padding-bottom: 24px; }
 .pk.fixing .pk-w, .pk.fixing .pk-b { cursor: pointer; }
 
 /* Guitar, ukulele and bass guides */
-.inst-pick select { height: 44px; border-radius: 999px; border: 1.5px solid var(--ink); padding: 0 36px 0 16px; font: inherit; font-size: 15px; font-weight: 700; background: #fff; color: var(--ink); }
+.inst-pick select {
+  -webkit-appearance: none; appearance: none;
+  height: 44px; border-radius: 999px; border: 1.5px solid var(--ink); padding: 0 40px 0 18px;
+  font: inherit; font-size: 15px; font-weight: 700; color: var(--ink); cursor: pointer;
+  background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%231D1D24' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 16px center;
+}
+.inst-pick select:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .fret-guide { display: flex; align-items: flex-end; gap: 18px 20px; flex-wrap: wrap; }
 .fret-guide figure { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .fret-guide figcaption { font-size: 15px; font-weight: 800; }
