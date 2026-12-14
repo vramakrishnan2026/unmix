@@ -15,7 +15,7 @@ const EVENT_TYPES = new Set([
   'visit', 'split_start', 'split_done', 'split_fail', 'split_cancel',
   'chords_done', 'chords_fail', 'chord_edit', 'download', 'sheet_download',
   'open_saved', 'jamendo_search', 'storage', 'lyrics_done', 'lyrics_fail',
-  'record_start', 'record_done', 'download_voice', 'voice_delay', 'about', 'melody_done', 'melody_fail', 'melody_edit',
+  'record_start', 'record_done', 'download_voice', 'voice_delay', 'about', 'melody_done', 'melody_fail', 'melody_edit', 'guide_instrument',
 ]);
 
 const day = (ms = Date.now()) => new Date(ms).toISOString().slice(0, 10);

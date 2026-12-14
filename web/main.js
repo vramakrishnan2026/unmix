@@ -8,6 +8,7 @@ import { Player } from './player.js';
 import { setupAbout } from './about.js';
 import { chordKeys, makeKeyboard, NOTE_NAMES } from './piano.js';
 import { suggestMelody, noteAt } from './melody.js';
+import { INSTRUMENTS, parseChord, chordShape, notePlace, chordBoxSVG, neckSVG, noteName } from './guitar.js';
 import { setupRecording, recBusy, stopRecording, songOpened, songDeleted, voiceRowInfo } from './record-ui.js';
 import { track, reportStorage } from './telemetry.js';
 
@@ -964,7 +965,17 @@ const tuneSw = $('tuneSw'), tuneBar = $('tuneBar'), tuneFind = $('tuneFind'), tu
 const tuneHear = $('tuneHear'), tuneHearRow = $('tuneHearRow'), tuneFix = $('tuneFix'), tuneFixText = $('tuneFixText');
 const keyboard = makeKeyboard(pianoHost);
 const noteLabel = (m) => NOTE_NAMES[m % 12] + (Math.floor(m / 12) - 1);
-let pianoOn = true, tuneOn = false, tuneAbort = null, lastNote = -2, fixing = -1;
+let pianoOn = true, tuneOn = false, tuneAbort = null, lastNote = -2, fixing = -1, instrument = 'piano';
+const guideInst = $('guideInst'), fretGuide = $('fretGuide');
+try { instrument = INSTRUMENTS[localStorage.getItem('unmix-instrument')] ? localStorage.getItem('unmix-instrument') : 'piano'; } catch { /* storage off */ }
+guideInst.value = instrument;
+guideInst.addEventListener('change', () => {
+  instrument = guideInst.value;
+  try { localStorage.setItem('unmix-instrument', instrument); } catch { /* storage off */ }
+  chordIdx = -2; lastNote = -2;
+  updateChordNow();
+  track('guide_instrument', { instrument });
+});
 try { pianoOn = localStorage.getItem('unmix-piano') !== 'off'; tuneOn = localStorage.getItem('unmix-tune') === 'on'; tuneHear.checked = localStorage.getItem('unmix-tune-hear') === 'on'; } catch { /* storage off */ }
 const tuneNotes = () => current?.melody?.notes || null;
 
@@ -999,6 +1010,12 @@ function showPiano(i) {
   pianoBtn.setAttribute('aria-pressed', String(pianoOn));
   pianoBox.hidden = !pianoOn || !view.length;
   if (pianoBox.hidden) return;
+  const onPiano = instrument === 'piano';
+  pianoHost.hidden = !onPiano;
+  $('pianoLegend').hidden = !onPiano;
+  $('tuneToggle').hidden = !onPiano;
+  fretGuide.hidden = onPiano;
+  if (!onPiano) { tuneBar.hidden = true; tuneFix.hidden = true; showStrings(i); return; }
   tuneSw.setAttribute('aria-checked', String(tuneOn));
   const notes = tuneNotes();
   tuneBar.hidden = !tuneOn;
@@ -1018,10 +1035,45 @@ function showPiano(i) {
   pianoSay.append(`${view[i].name}: right hand `, Object.assign(document.createElement('b'), { textContent: now.names.right.join(' ') }), ', left hand ', Object.assign(document.createElement('b'), { textContent: now.names.left.join(' ') }));
 }
 
+/** Guitar, ukulele or bass: a chord box (or, for bass and easy chords, the one note on the neck). */
+function showStrings(i) {
+  const easy = chordStyle === 'easy';
+  const cur = i >= 0 ? view[i] : null, nxt = view[i + 1];
+  const chord = parseChord(cur?.name), next = parseChord(nxt?.name);
+  fretGuide.textContent = '';
+  pianoSay.textContent = '';
+  const b = (x) => Object.assign(document.createElement('b'), { textContent: x });
+  if (!chord) { pianoSay.textContent = i < 0 ? 'Get ready for the first chord.' : 'No chord here: rest.'; return; }
+  const ordinal = (f) => (f === 0 ? 'open' : `fret ${f}`);
+  if (instrument === 'bass' || easy) {
+    // One note: the bass note on bass guitar; the root for easy chords.
+    const neckInst = instrument === 'ukulele' ? 'ukulele' : instrument === 'guitar' ? 'guitar' : 'bass';
+    const pc = instrument === 'bass' && !easy ? chord.bass : chord.root;
+    const place = notePlace(pc, neckInst);
+    const nextPc = next ? (instrument === 'bass' && !easy ? next.bass : next.root) : null;
+    const nextPlace = nextPc === null || nextPc === pc ? null : notePlace(nextPc, neckInst);
+    const nm = noteName(pc, chord.flats);
+    fretGuide.insertAdjacentHTML('beforeend', `<div class="neck">${neckSVG(neckInst, place, nextPlace, nm)}</div>`);
+    pianoSay.append(`${cur.name}: play `, b(nm), ` on the ${INSTRUMENTS[neckInst].names[place.s]} string, ${ordinal(place.f)}`);
+    if (nextPlace) pianoSay.append(` · next `, b(noteName(nextPc, next.flats)));
+    return;
+  }
+  const shape = chordShape(chord, instrument);
+  if (!shape) { pianoSay.textContent = `${cur.name}: no easy shape found. Try Easy chords.`; return; }
+  const fig = (sh, name, cls, size) => `<figure class="${cls}">${chordBoxSVG(sh, instrument, { size, faint: cls === 'next-box' })}<figcaption>${name}</figcaption></figure>`;
+  const narrow = window.matchMedia('(max-width: 500px)').matches; // side by side on a phone too
+  let html = fig(shape, cur.name, 'now-box', narrow ? 0.85 : 1.15);
+  const nextShape = next && nxt.name !== cur.name ? chordShape(next, instrument) : null;
+  if (nextShape) html += fig(nextShape, `next ${nxt.name}`, 'next-box', narrow ? 0.55 : 0.75);
+  fretGuide.innerHTML = html;
+  const muted = shape.frets.filter((f) => f < 0).length;
+  pianoSay.append(`${cur.name}: numbers are fingers (1 = pointing finger). `, muted ? 'Don’t play strings marked ×. ' : '', 'Rings are open strings.');
+}
+
 /** Every frame while "Play the tune" is on: light the melody note and chord, draw the falling notes. */
 function tuneTick(t, force = false) {
   const notes = tuneNotes();
-  if (!tuneOn || !notes || pianoBox.hidden) return;
+  if (!tuneOn || !notes || pianoBox.hidden || instrument !== 'piano') return;
   const easy = chordStyle === 'easy';
   const ni = noteAt(notes, t);
   const ci = chordAt(t);

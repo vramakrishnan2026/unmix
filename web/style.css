@@ -410,3 +410,13 @@ main { flex: 1; padding-bottom: 24px; }
 .tune-fix { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; border-radius: 12px; border: 1.5px solid var(--ink); background: #fff; font-size: 14px; }
 .tune-fix .btn { min-height: 40px; padding: 0 14px; font-size: 14px; }
 .pk.fixing .pk-w, .pk.fixing .pk-b { cursor: pointer; }
+
+/* Guitar, ukulele and bass guides */
+.inst-pick select { height: 44px; border-radius: 999px; border: 1.5px solid var(--ink); padding: 0 36px 0 16px; font: inherit; font-size: 15px; font-weight: 700; background: #fff; color: var(--ink); }
+.fret-guide { display: flex; align-items: flex-end; gap: 18px 20px; flex-wrap: wrap; }
+.fret-guide figure { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.fret-guide figcaption { font-size: 15px; font-weight: 800; }
+.fret-guide .next-box { opacity: .75; }
+.fret-guide .next-box figcaption { font-weight: 600; color: var(--muted); font-size: 13px; }
+.fret-guide .neck { flex: 1 1 320px; max-width: 560px; }
+.fret-guide .tip { flex-basis: 100%; }

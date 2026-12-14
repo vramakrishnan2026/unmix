@@ -84,6 +84,18 @@ soft synth in time with the song. Pause and tap a key to fix a wrong note;
 "Remove note" and "Use AI's note" are there too. The melody is saved with the
 song.
 
+## Guitar, ukulele and bass guides
+
+The guide's instrument menu (remembered per browser) also offers Guitar,
+Ukulele and Bass guitar (`web/guitar.js`). Guitar and ukulele show a chord box
+for the chord that's playing, with finger numbers, open strings and × for
+strings to skip, plus the next chord's box smaller beside it. Common chords
+use the shapes people learn (open chords, then E- and A-shape barres); any
+other chord, slash chords included, gets the easiest shape found by searching
+the first nine frets with the right bass note at the bottom. Bass guitar shows
+the one note to play (the slash bass, or the root) on a short neck, with the
+next note ringed. With Easy chords on, every instrument shows just the root.
+
 ## Splitting in the background, and carrying on
 
 Splitting runs in the page, so the browser decides whether it keeps running:
