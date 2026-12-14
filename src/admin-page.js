@@ -95,6 +95,7 @@ export const ADMIN_PAGE = `<!doctype html>
       <div><h2>Where the songs came from</h2><p class="sub">Started splits.</p><ul class="bars" id="bSource"></ul></div>
       <div><h2>Devices</h2><p class="sub">Visitors.</p><ul class="bars" id="bDevice"></ul></div>
       <div><h2>Countries</h2><p class="sub">Visitors, from Cloudflare's network. No IP addresses are kept.</p><ul class="bars" id="bCountry"></ul></div>
+      <div><h2>Cities</h2><p class="sub">Visitors, by the city Cloudflare places their connection in (often the nearest big city).</p><ul class="bars" id="bCity"></ul></div>
       <div><h2>Lifted out in downloads</h2><p class="sub">Which layers people take out of their backing tracks.</p><ul class="bars" id="bLifted"></ul></div>
     </section>
 
@@ -239,6 +240,8 @@ async function load() {
     ['Chord sheets', n(t.sheets)],
     ['Reopened from Your songs', n(t.reopened)],
     ['Jamendo searches', n(t.searches)],
+    ['Voice takes recorded', n(t.recordings)],
+    ['People who recorded', n(t.recorders)],
   ]);
 
   bars($('bQuality'), s.byQuality);
@@ -246,6 +249,7 @@ async function load() {
   bars($('bSource'), s.bySource);
   bars($('bDevice'), s.byDevice);
   bars($('bCountry'), s.byCountry, 'var(--green)');
+  bars($('bCity'), s.byCity || [], 'var(--green)');
   bars($('bLifted'), s.lifted.map((r) => ({ n: r.n, label: r.k ? r.k.split(',').join(' + ') : 'Nothing (full mix)' })), 'var(--orange)');
 
   rowsInto($('timing'), s.timing.map((r) => [label(r.quality), label(r.backend), { className: 'num', textContent: n(r.n) },

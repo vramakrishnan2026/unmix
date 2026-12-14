@@ -161,7 +161,7 @@ The app sends small anonymous reports to `POST /api/event` (src/stats.js):
 visits, splits (quality, graphics chip or CPU, time taken), chords, downloads,
 Jamendo searches, errors, and how much each browser keeps in Your songs. No
 names, songs, file names or IP addresses; a random id per browser counts
-visitors, and the country comes from Cloudflare. The Worker also counts its own
+visitors, and the country and rough city come from Cloudflare (`request.cf`). Recording is counted (takes made, people who recorded), never the audio. The Worker also counts its own
 requests per day to watch the free plan's 100,000-a-day limit. Rows older than
 180 days are deleted.
 

@@ -1,6 +1,7 @@
 // Usage stats for the admin page.
 // - The app sends small anonymous events to POST /api/event (no names, files
-//   or IP addresses; only a random per-browser id and Cloudflare's country).
+//   or IP addresses; only a random per-browser id and Cloudflare's country
+//   and city, worked out from the connection and not stored as an address).
 // - The Worker counts its own requests per day, so we can watch the free limit.
 // - Everything is stored in a D1 database bound as env.DB. Without it, events
 //   are dropped quietly and the admin page explains how to set it up.
@@ -14,6 +15,7 @@ const EVENT_TYPES = new Set([
   'visit', 'split_start', 'split_done', 'split_fail', 'split_cancel',
   'chords_done', 'chords_fail', 'chord_edit', 'download', 'sheet_download',
   'open_saved', 'jamendo_search', 'storage', 'lyrics_done', 'lyrics_fail',
+  'record_start', 'record_done', 'download_voice', 'voice_delay',
 ]);
 
 const day = (ms = Date.now()) => new Date(ms).toISOString().slice(0, 10);
@@ -26,7 +28,8 @@ function init(db) {
     db.prepare('CREATE INDEX IF NOT EXISTS events_day ON events (day, type)'),
     db.prepare('CREATE TABLE IF NOT EXISTS requests (day TEXT NOT NULL, route TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, bytes INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, route))'),
     db.prepare('CREATE TABLE IF NOT EXISTS storage (vid TEXT PRIMARY KEY, ts INTEGER NOT NULL, day TEXT NOT NULL, songs INTEGER, mb REAL, usage_mb REAL, quota_mb REAL, persisted INTEGER, device TEXT, country TEXT)'),
-  ]).catch((err) => { ready = null; throw err; });
+  ]).then(() => db.prepare('ALTER TABLE events ADD COLUMN city TEXT').run().catch(() => { /* already there */ }))
+    .catch((err) => { ready = null; throw err; });
   return ready;
 }
 
@@ -50,6 +53,7 @@ export async function recordEvent(request, env, ctx) {
   try { body = JSON.parse(text); } catch { return new Response('Bad JSON', { status: 400 }); }
   const list = Array.isArray(body) ? body.slice(0, 20) : [body];
   const country = request.cf?.country || null;
+  const city = request.cf?.city ? String(request.cf.city).slice(0, 60) : null;
   const now = Date.now();
   ctx.waitUntil((async () => {
     await init(env.DB);
@@ -62,8 +66,8 @@ export async function recordEvent(request, env, ctx) {
         stmts.push(env.DB.prepare('INSERT INTO storage (vid, ts, day, songs, mb, usage_mb, quota_mb, persisted, device, country) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10) ON CONFLICT (vid) DO UPDATE SET ts = ?2, day = ?3, songs = ?4, mb = ?5, usage_mb = ?6, quota_mb = ?7, persisted = ?8, device = ?9, country = ?10')
           .bind(vid, now, day(now), num(data.songs), num(data.mb), num(data.usageMb), num(data.quotaMb), data.persisted ? 1 : 0, str(data.device), country));
       } else {
-        stmts.push(env.DB.prepare('INSERT INTO events (ts, day, type, vid, country, data) VALUES (?1, ?2, ?3, ?4, ?5, ?6)')
-          .bind(now, day(now), e.type, vid, country, JSON.stringify(data)));
+        stmts.push(env.DB.prepare('INSERT INTO events (ts, day, type, vid, country, data, city) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)')
+          .bind(now, day(now), e.type, vid, country, JSON.stringify(data), city));
       }
     }
     if (stmts.length) await env.DB.batch(stmts);
@@ -186,7 +190,7 @@ export async function stats(env, days, login) {
     await db.batch([db.prepare('DELETE FROM events WHERE day < ?1').bind(cut), db.prepare('DELETE FROM requests WHERE day < ?1').bind(cut)]);
   }
 
-  const [daily, totals, byQuality, byBackend, bySource, byDevice, byCountry, timing, lifted, errors, reqDaily, reqRoutes, storage, storageBuckets, sizeMeta] = await Promise.all([
+  const [daily, totals, byQuality, byBackend, bySource, byDevice, byCountry, byCity, timing, lifted, errors, reqDaily, reqRoutes, storage, storageBuckets, sizeMeta] = await Promise.all([
     all(`SELECT day,
         COUNT(DISTINCT CASE WHEN type = 'visit' THEN vid END) AS visitors,
         SUM(type = 'visit') AS visits,
@@ -209,6 +213,8 @@ export async function stats(env, days, login) {
         SUM(type = 'sheet_download') AS sheets,
         SUM(type = 'open_saved') AS reopened,
         SUM(type = 'jamendo_search') AS searches,
+        SUM(type = 'record_done') AS recordings,
+        COUNT(DISTINCT CASE WHEN type = 'record_done' THEN vid END) AS recorders,
         SUM(CASE WHEN type = 'split_done' THEN ${j('audioSec')} ELSE 0 END) AS audioSec
       FROM events WHERE day >= ?1`, from),
     all(`SELECT ${j('quality')} AS k, COUNT(*) AS n FROM events WHERE day >= ?1 AND type = 'split_done' GROUP BY k ORDER BY n DESC`, from),
@@ -216,6 +222,7 @@ export async function stats(env, days, login) {
     all(`SELECT ${j('source')} AS k, COUNT(*) AS n FROM events WHERE day >= ?1 AND type = 'split_start' GROUP BY k ORDER BY n DESC`, from),
     all(`SELECT ${j('device')} AS k, COUNT(DISTINCT vid) AS n FROM events WHERE day >= ?1 AND type = 'visit' GROUP BY k ORDER BY n DESC`, from),
     all(`SELECT country AS k, COUNT(DISTINCT vid) AS n FROM events WHERE day >= ?1 AND type = 'visit' GROUP BY k ORDER BY n DESC LIMIT 20`, from),
+    all(`SELECT COALESCE(city, '?') || ', ' || COALESCE(country, '?') AS k, COUNT(DISTINCT vid) AS n FROM events WHERE day >= ?1 AND type = 'visit' GROUP BY k ORDER BY n DESC LIMIT 30`, from),
     all(`SELECT ${j('quality')} AS quality, ${j('backend')} AS backend, COUNT(*) AS n,
         AVG(${j('tookSec')}) AS avgTook, AVG(${j('tookSec')} * 1.0 / NULLIF(${j('audioSec')}, 0)) AS perAudioSec
       FROM events WHERE day >= ?1 AND type = 'split_done' GROUP BY quality, backend ORDER BY n DESC`, from),
@@ -235,7 +242,7 @@ export async function stats(env, days, login) {
 
   return {
     login, days, from, generated: Date.now(),
-    daily, totals, byQuality, byBackend, bySource, byDevice, byCountry, timing, lifted, errors,
+    daily, totals, byQuality, byBackend, bySource, byDevice, byCountry, byCity, timing, lifted, errors,
     requests: { today, limit: FREE_REQUESTS_PER_DAY, daily: reqDaily, routes: reqRoutes },
     storage, storageBuckets,
     database: { bytes: sizeMeta?.size_after ?? null, limitBytes: 5e9 },
