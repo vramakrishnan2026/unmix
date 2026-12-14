@@ -9,7 +9,7 @@ import { setupAbout } from './about.js';
 import { chordKeys, makeKeyboard, NOTE_NAMES } from './piano.js';
 import { suggestMelody, noteAt } from './melody.js';
 import { suggestMelodyFcpe } from './pitch.js';
-import { INSTRUMENTS, parseChord, chordShape, notePlace, chordBoxSVG, neckSVG, noteName } from './guitar.js';
+import { INSTRUMENTS, parseChord, chordShape, notePlace, chordBoxSVG, neckSVG, noteName, placeTune, drawTab, foldInto } from './guitar.js';
 import { setupRecording, recBusy, stopRecording, songOpened, songDeleted, voiceRowInfo } from './record-ui.js';
 import { track, reportStorage } from './telemetry.js';
 
@@ -1014,14 +1014,19 @@ function showPiano(i) {
   const onPiano = instrument === 'piano';
   pianoHost.hidden = !onPiano;
   $('pianoLegend').hidden = !onPiano;
-  $('tuneToggle').hidden = !onPiano;
   fretGuide.hidden = onPiano;
-  if (!onPiano) { tuneBar.hidden = true; tuneFix.hidden = true; showStrings(i); return; }
   tuneSw.setAttribute('aria-checked', String(tuneOn));
   const notes = tuneNotes();
   tuneBar.hidden = !tuneOn;
   tuneFind.hidden = !!notes || !!tuneAbort;
   tuneHearRow.hidden = !notes;
+  if (!onPiano) {
+    if (tuneOn && notes) { stringView = null; lastNote = -2; tuneTick(player?.position() ?? 0, true); return; }
+    if (tuneOn && !tuneAbort) tuneStatus.textContent = tuneError || (player?.find('vocals') ? 'Unmix can read the tune from the singing.' : 'This song has no vocals layer to read the tune from.');
+    tuneFix.hidden = true; stringView = null;
+    showStrings(i);
+    return;
+  }
   $('pianoNextLabel').textContent = tuneOn && notes ? 'Next note' : 'Next chord';
   if (tuneOn && notes) { lastNote = -2; tuneTick(player?.position() ?? 0, true); return; }
   if (tuneOn && !notes && !tuneAbort) tuneStatus.textContent = tuneError || (player?.find('vocals') ? 'Unmix can read the tune from the singing.' : 'This song has no vocals layer to read the tune from.');
@@ -1074,7 +1079,8 @@ function showStrings(i) {
 /** Every frame while "Play the tune" is on: light the melody note and chord, draw the falling notes. */
 function tuneTick(t, force = false) {
   const notes = tuneNotes();
-  if (!tuneOn || !notes || pianoBox.hidden || instrument !== 'piano') return;
+  if (!tuneOn || !notes || pianoBox.hidden) return;
+  if (instrument !== 'piano') { stringTuneTick(t, notes, force); return; }
   const easy = chordStyle === 'easy';
   const ni = noteAt(notes, t);
   const ci = chordAt(t);
@@ -1104,6 +1110,49 @@ function tuneTick(t, force = false) {
   keyboard.fall(bars, t, ahead);
   if (player?.playing && tuneHear.checked) scheduleTune(t, notes);
 }
+
+// ---- The tune on guitar, ukulele or bass: the neck plus a moving tab strip ----
+let stringView = null; // { inst, notes, places, neck, tab }
+function stringTuneTick(t, notes, force) {
+  if (!stringView || stringView.inst !== instrument || stringView.notes !== notes || stringView.count !== notes.length || stringView.sig !== notes.map((n) => n.m).join()) {
+    fretGuide.innerHTML = `<div class="neck tune-neck"></div><canvas class="tab-strip" style="height:${INSTRUMENTS[instrument].strings.length * 25 + 20}px"></canvas>`;
+    stringView = { inst: instrument, notes, count: notes.length, sig: notes.map((n) => n.m).join(), places: placeTune(notes, instrument), neck: fretGuide.querySelector('.tune-neck'), tab: fretGuide.querySelector('.tab-strip') };
+    force = true;
+  }
+  const { places, neck, tab } = stringView;
+  const ni = noteAt(notes, t);
+  let nextIdx = ni >= 0 ? ni + 1 : notes.findIndex((n) => n.t > t);
+  if (nextIdx < 0 || nextIdx >= notes.length) nextIdx = -1;
+  if (force || ni !== lastNote) {
+    lastNote = ni;
+    const cur = ni >= 0 ? places[ni] : null, nxt = nextIdx >= 0 ? places[nextIdx] : null;
+    const label = cur ? NOTE_NAMES[cur.m % 12] : '';
+    neck.innerHTML = neckSVG(instrument, cur, nxt && (!cur || nxt.s !== cur.s || nxt.f !== cur.f) ? nxt : null, label, { frets: 12, color: '#FF6C2F', cells: !player?.playing });
+    const inst = INSTRUMENTS[instrument];
+    const where = (p) => `${inst.names[p.s]} string, ${p.f === 0 ? 'open' : `fret ${p.f}`}`;
+    pianoSay.textContent = '';
+    const b = (x) => Object.assign(document.createElement('b'), { textContent: x });
+    if (cur) pianoSay.append('Play ', b(NOTE_NAMES[cur.m % 12]), ` on the ${where(cur)}`);
+    else pianoSay.append(nxt ? 'Get ready' : 'Rest');
+    if (nxt && cur && nxt.s === cur.s && nxt.f === cur.f) pianoSay.append(' · next: the same again');
+    else if (nxt) pianoSay.append(' · next ', b(NOTE_NAMES[nxt.m % 12]), ` (${where(nxt)})`);
+    showFix(t);
+  }
+  const ahead = 3;
+  const items = [];
+  for (let k = Math.max(0, notes.findIndex((n) => n.t + n.d >= t - 0.3)); k >= 0 && k < notes.length && notes[k].t < t + ahead; k++) items.push({ i: k, t: notes[k].t, d: notes[k].d, s: places[k].s, f: places[k].f });
+  drawTab(tab, instrument, items, t, ahead, ni);
+  if (player?.playing && tuneHear.checked) scheduleTune(t, notes);
+}
+fretGuide.addEventListener('click', (e) => {
+  const cell = e.target.closest('.cell');
+  const notes = tuneNotes();
+  if (!cell || fixing < 0 || !notes || player?.playing || instrument === 'piano') return;
+  const m = INSTRUMENTS[instrument].strings[Number(cell.dataset.s)] + Number(cell.dataset.f);
+  notes[fixing].m = foldInto(m, 60, 83); // the tune is kept in the piano's right-hand range
+  saveTune(); lastNote = -2; tuneTick(player.position(), true);
+  track('melody_edit', { instrument });
+});
 
 // "Hear the tune on piano": soft piano-like notes, scheduled a little ahead in step with the song.
 let tuneSent = new Set(), tuneSession = 0, tuneVoices = [];
@@ -1149,7 +1198,7 @@ function showFix(t) {
   pianoHost.classList.toggle('fixing', fixing >= 0);
   if (fixing < 0) return;
   const n = notes[fixing];
-  tuneFixText.textContent = `Note at ${fmtT(n.t)} is ${noteLabel(n.m)}. Wrong? Tap the right key.`;
+  tuneFixText.textContent = instrument === 'piano' ? `Note at ${fmtT(n.t)} is ${noteLabel(n.m)}. Wrong? Tap the right key.` : `Note at ${fmtT(n.t)} is ${NOTE_NAMES[n.m % 12]}. Wrong? Tap the right spot on the neck.`;
   $('tuneUseAi').hidden = n.ai == null || n.ai === n.m;
 }
 pianoHost.addEventListener('click', (e) => {

@@ -185,18 +185,99 @@ export function chordBoxSVG(shape, instKey, { size = 1, faint = false } = {}) {
 }
 
 /** A short neck (frets 0–7) with one note marked, and an optional ring for the next note. */
-export function neckSVG(instKey, place, next, label) {
+export function neckSVG(instKey, place, next, label, { frets = 7, color = '#765BA7', cells = false } = {}) {
   const inst = INSTRUMENTS[instKey];
-  const n = inst.strings.length, frets = 7;
-  const fw = 64, gap = 26, left = 60, top = 14, w = fw * frets, h = gap * (n - 1);
+  const n = inst.strings.length;
+  const fw = frets > 7 ? 44 : 64, gap = 26, left = 60, top = 14, w = fw * frets, h = gap * (n - 1);
   const yOf = (s) => top + (n - 1 - s) * gap; // high string on top, like tab
   const xOf = (f) => (f === 0 ? left - 18 : left + (f - 0.5) * fw);
   let g = `<rect x="${left}" y="${top}" width="${w}" height="${h}" fill="#F7F1E6"/>`;
   for (let f = 0; f <= frets; f++) g += `<line x1="${left + f * fw}" y1="${top}" x2="${left + f * fw}" y2="${top + h}" stroke="#1D1D24" stroke-width="${f === 0 ? 6 : 2}"/>`;
-  [3, 5, 7].forEach((f) => { g += `<circle cx="${left + (f - 0.5) * fw}" cy="${top + h / 2}" r="5" fill="#DCDAD2"/>`; });
+  [3, 5, 7, 9].filter((f) => f <= frets).forEach((f) => { g += `<circle cx="${left + (f - 0.5) * fw}" cy="${top + h / 2}" r="5" fill="#DCDAD2"/>`; });
+  if (frets >= 12) g += `<circle cx="${left + 11.5 * fw}" cy="${top + h / 2 - gap / 2}" r="4.5" fill="#DCDAD2"/><circle cx="${left + 11.5 * fw}" cy="${top + h / 2 + gap / 2}" r="4.5" fill="#DCDAD2"/>`;
   for (let s = 0; s < n; s++) g += `<line x1="${left}" y1="${yOf(s)}" x2="${left + w}" y2="${yOf(s)}" stroke="#55555F" stroke-width="${1.5 + (n - s) * 0.4}"/><text x="12" y="${yOf(s) + 5}" font-size="14" fill="#55555F" text-anchor="middle">${inst.names[s]}</text>`;
   for (let f = 1; f <= frets; f++) g += `<text x="${left + (f - 0.5) * fw}" y="${top + h + 22}" font-size="13" fill="#55555F" text-anchor="middle">${f}</text>`;
-  if (next) g += `<circle cx="${xOf(next.f)}" cy="${yOf(next.s)}" r="12" fill="none" stroke="#765BA7" stroke-width="3"/>`;
-  if (place) g += `<circle cx="${xOf(place.f)}" cy="${yOf(place.s)}" r="13" fill="#765BA7"/><text x="${xOf(place.f)}" y="${yOf(place.s) + 5}" font-size="13" font-weight="800" fill="#fff" text-anchor="middle">${label}</text>`;
+  if (next) g += `<circle cx="${xOf(next.f)}" cy="${yOf(next.s)}" r="12" fill="none" stroke="${color}" stroke-width="3"/>`;
+  if (place) g += `<circle cx="${xOf(place.f)}" cy="${yOf(place.s)}" r="13" fill="${color}"/><text x="${xOf(place.f)}" y="${yOf(place.s) + 5}" font-size="12" font-weight="800" fill="#fff" text-anchor="middle">${label}</text>`;
+  // Tap targets for fixing a note: one per string and fret.
+  if (cells) for (let s = 0; s < n; s++) for (let f = 0; f <= frets; f++) g += `<rect class="cell" data-s="${s}" data-f="${f}" x="${f === 0 ? left - 34 : left + (f - 1) * fw}" y="${yOf(s) - gap / 2}" width="${f === 0 ? 32 : fw}" height="${gap}" fill="transparent"/>`;
   return `<svg viewBox="0 0 ${left + w + 10} ${top + h + 30}" width="100%" style="max-width:${left + w + 10}px" aria-hidden="true">${g}</svg>`;
+}
+
+// ---- Melody on strings ----
+
+// Where each instrument plays the tune (sounding pitch, MIDI): the melody is
+// moved by octaves into this range, then each note is given a string and fret.
+const TUNE_RANGE = { guitar: [52, 76], ukulele: [60, 81], bass: [31, 50] };
+export const foldInto = (m, lo, hi) => { while (m < lo) m += 12; while (m > hi) m -= 12; return m; };
+export const tuneRange = (instKey) => TUNE_RANGE[instKey];
+
+/**
+ * A string and fret for every melody note, chosen so the hand stays put:
+ * open strings and low frets are easiest, big jumps along the neck cost most.
+ * Viterbi over the choices, so the whole tune is planned at once.
+ */
+export function placeTune(notes, instKey) {
+  const inst = INSTRUMENTS[instKey];
+  const [lo, hi] = TUNE_RANGE[instKey];
+  const options = notes.map((n) => {
+    const m = foldInto(n.m, lo, hi);
+    const o = [];
+    inst.strings.forEach((open, s) => { const f = m - open; if (f >= 0 && f <= 12) o.push({ s, f, m }); });
+    return o.length ? o : [{ s: 0, f: Math.max(0, Math.min(12, m - inst.strings[0])), m }];
+  });
+  const stay = (o) => 0.25 * o.f + (o.f > 5 ? 0.6 * (o.f - 5) : 0);
+  const move = (a, b) => (a.f > 0 && b.f > 0 ? Math.abs(a.f - b.f) : 0) + 0.15 * Math.abs(a.s - b.s);
+  const cost = [options[0]?.map(stay) || []], back = [[]];
+  for (let i = 1; i < options.length; i++) {
+    cost[i] = []; back[i] = [];
+    options[i].forEach((o, k) => {
+      let best = Infinity, arg = 0;
+      options[i - 1].forEach((p, j) => { const c = cost[i - 1][j] + move(p, o); if (c < best) { best = c; arg = j; } });
+      cost[i][k] = best + stay(o); back[i][k] = arg;
+    });
+  }
+  const out = new Array(options.length);
+  if (!options.length) return out;
+  let k = cost[cost.length - 1].indexOf(Math.min(...cost[cost.length - 1]));
+  for (let i = options.length - 1; i >= 0; i--) { out[i] = options[i][k]; k = back[i][k]; }
+  return out;
+}
+
+/** Tab strip: upcoming notes as fret numbers on the strings, moving left to a "now" line. */
+export function drawTab(canvas, instKey, items, now, ahead, current) {
+  const inst = INSTRUMENTS[instKey];
+  const n = inst.strings.length;
+  const dpr = window.devicePixelRatio || 1;
+  const r = canvas.getBoundingClientRect();
+  const W = Math.round(r.width * dpr), H = Math.round(r.height * dpr);
+  if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
+  const c = canvas.getContext('2d');
+  c.clearRect(0, 0, W, H);
+  const left = 34 * dpr, nowX = left + 22 * dpr, top = 15 * dpr, gap = (H - 30 * dpr) / (n - 1);
+  const yOf = (s) => top + (n - 1 - s) * gap;
+  c.font = `600 ${12 * dpr}px Archivo, system-ui, sans-serif`;
+  c.textAlign = 'center'; c.textBaseline = 'middle';
+  for (let s = 0; s < n; s++) {
+    c.fillStyle = '#55555F'; c.fillText(inst.names[s], 14 * dpr, yOf(s));
+    c.fillStyle = '#C9C7C0'; c.fillRect(left, yOf(s) - 0.75 * dpr, W - left, 1.5 * dpr);
+  }
+  c.fillStyle = '#1D1D24'; c.fillRect(nowX - 1.5 * dpr, 0, 3 * dpr, H);
+  const span = W - nowX - 10 * dpr;
+  c.font = `800 ${13 * dpr}px Archivo, system-ui, sans-serif`;
+  for (const it of items) {
+    const x = nowX + ((it.t - now) / ahead) * span;
+    const x2 = nowX + ((it.t + it.d - now) / ahead) * span;
+    if (x2 < left || x > W) continue;
+    const y = yOf(it.s), on = it.i === current;
+    c.fillStyle = on ? 'rgba(255,108,47,.25)' : 'rgba(118,91,167,.14)';
+    c.fillRect(Math.max(left, x), y - 9 * dpr, Math.max(2, x2 - Math.max(left, x)), 18 * dpr);
+    if (x >= left - 8 * dpr) {
+      c.fillStyle = on ? '#FF6C2F' : '#fff';
+      c.beginPath(); c.arc(Math.max(nowX, x), y, 11 * dpr, 0, Math.PI * 2); c.fill();
+      c.strokeStyle = on ? '#FF6C2F' : '#1D1D24'; c.lineWidth = 1.5 * dpr; c.stroke();
+      c.fillStyle = on ? '#fff' : '#1D1D24';
+      c.fillText(String(it.f), Math.max(nowX, x), y + 0.5 * dpr);
+    }
+  }
 }

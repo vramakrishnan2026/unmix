@@ -101,6 +101,14 @@ the first nine frets with the right bass note at the bottom. Bass guitar shows
 the one note to play (the slash bass, or the root) on a short neck, with the
 next note ringed. With Easy chords on, every instrument shows just the root.
 
+"Play the tune" works on these too: each melody note is moved by octaves into
+the instrument's range (guitar E3–E5, ukulele C4–A5, bass G1–D3) and given a
+string and fret by planning the whole tune at once (Viterbi), preferring open
+strings and low frets and keeping the hand in one place. The neck (12 frets)
+shows the note to play and the next one, and a tab strip below scrolls the
+coming notes as fret numbers towards a "now" line. Paused, tap a spot on the
+neck to fix a note.
+
 ## Splitting in the background, and carrying on
 
 Splitting runs in the page, so the browser decides whether it keeps running:
