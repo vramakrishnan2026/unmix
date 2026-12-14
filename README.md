@@ -72,6 +72,18 @@ for the chord that's playing: right hand in orange from middle C, left hand
 the next chord's keys marked with rings. With Easy chords it lights only the
 root note. "Piano guide" turns it on or off (remembered per browser).
 
+**Play the tune** (the switch on the right of the guide) teaches the whole
+song: "Find the tune" runs Basic Pitch on the vocals layer (`web/melody.js`),
+keeps the strongest sung note at each moment, splits repeated notes using the
+model's onset output, drops blips under 0.11 s and moves the tune by octaves
+under the right hand (C4–B5). The right hand then lights the melody note and
+the left hand the whole chord (in the octave below middle C), with falling
+notes above the keys (a short strip on phones in portrait, taller on laptops
+and phones held sideways). "Hear the tune on piano" plays the melody with a
+soft synth in time with the song. Pause and tap a key to fix a wrong note;
+"Remove note" and "Use AI's note" are there too. The melody is saved with the
+song.
+
 ## Splitting in the background, and carrying on
 
 Splitting runs in the page, so the browser decides whether it keeps running:

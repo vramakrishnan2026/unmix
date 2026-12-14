@@ -126,9 +126,22 @@
       </div>
       <ol id="chList" class="ch-list" aria-label="Chord changes"></ol>
       <div class="piano" id="pianoBox" hidden>
-        <p class="piano-say" id="pianoSay" aria-live="polite"></p>
-        <div class="pk" id="piano" aria-hidden="true"></div>
-        <p class="fine piano-legend"><span class="sw sw-rh"></span>Right hand <span class="sw sw-lh"></span>Left hand <span class="sw sw-nx"></span>Next chord</p>
+        <div class="piano-top">
+          <p class="piano-say" id="pianoSay" aria-live="polite"></p>
+          <label class="tune-toggle" for="tuneSw">Play the tune <button type="button" role="switch" id="tuneSw" class="switch-btn" aria-checked="false"><i></i></button></label>
+        </div>
+        <div class="tune-bar" id="tuneBar" hidden>
+          <button type="button" id="tuneFind" class="btn btn-primary btn-sm">Find the tune</button>
+          <span class="fine" id="tuneStatus" aria-live="polite"></span>
+          <label class="rec-check" id="tuneHearRow" hidden><input type="checkbox" id="tuneHear"> Hear the tune on piano</label>
+        </div>
+        <div class="pk" id="piano"></div>
+        <div class="tune-fix" id="tuneFix" hidden>
+          <span id="tuneFixText"></span>
+          <button type="button" id="tuneRemove" class="btn btn-outline">Remove note</button>
+          <button type="button" id="tuneUseAi" class="btn btn-outline" hidden>Use AI’s note</button>
+        </div>
+        <p class="fine piano-legend"><span class="sw sw-rh"></span>Right hand <span class="sw sw-lh"></span>Left hand <span class="sw sw-nx"></span><span id="pianoNextLabel">Next chord</span></p>
       </div>
       <form id="chEdit" class="ch-edit" hidden>
         <label for="chEditName">Chord at <span id="chEditAt">0:00</span></label>

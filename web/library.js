@@ -73,3 +73,12 @@ export async function saveChords(id, chords) {
     return req;
   });
 }
+
+/** Store the melody on a saved song (no-op if the song isn't saved). */
+export async function saveMelody(id, melody) {
+  await run('readwrite', (s) => {
+    const req = s.get(id);
+    req.onsuccess = () => { if (req.result) s.put({ ...req.result, melody }); };
+    return req;
+  });
+}

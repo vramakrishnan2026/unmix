@@ -378,8 +378,11 @@ main { flex: 1; padding-bottom: 24px; }
 .piano { display: flex; flex-direction: column; gap: 8px; }
 .piano-say { margin: 0; font-size: 15px; }
 .piano-say b { font-weight: 800; }
-.pk { position: relative; height: 120px; overflow-x: auto; }
-.pk-keys { position: relative; height: 100%; min-width: 560px; }
+.pk { position: relative; overflow-x: auto; }
+.pk-keys { position: relative; min-width: 560px; display: flex; flex-direction: column; }
+.pk-board { position: relative; height: 120px; }
+.pk-fall { display: block; width: 100%; height: 96px; background: linear-gradient(#fff0, #ffffffb0); border-bottom: 2px solid var(--ink); }
+.pk-fall[hidden] { display: none; }
 .pk-w, .pk-b { position: absolute; top: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; transition: background .12s; }
 .pk-w { height: 100%; background: #fff; border: 1px solid var(--ink); border-radius: 0 0 6px 6px; box-sizing: border-box; padding-bottom: 6px; gap: 4px; }
 .pk-w + .pk-w { border-left-width: 0; }
@@ -395,4 +398,15 @@ main { flex: 1; padding-bottom: 24px; }
 .sw { display: inline-block; width: 14px; height: 14px; border-radius: 3px; margin-left: 8px; }
 .sw:first-child { margin-left: 0; }
 .sw-rh { background: #FF6C2F; } .sw-lh { background: #765BA7; } .sw-nx { border: 2.5px solid #FF6C2F; border-radius: 50%; }
-@media (min-width: 900px) { .pk { height: 140px; } }
+@media (min-width: 900px) { .pk-board { height: 140px; } .pk-fall { height: 220px; } }
+@media (orientation: landscape) and (max-height: 560px) { .pk-fall { height: 150px; } }
+.piano-top { display: flex; align-items: center; justify-content: space-between; gap: 8px 14px; flex-wrap: wrap; }
+.tune-toggle { display: inline-flex; align-items: center; gap: 10px; margin-left: auto; font-size: 15px; font-weight: 700; cursor: pointer; min-height: 44px; }
+.switch-btn { width: 52px; height: 30px; border-radius: 15px; border: 2px solid var(--ink); background: #fff; padding: 0; position: relative; flex: none; }
+.switch-btn i { position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--ink); transition: left .15s; }
+.switch-btn[aria-checked="true"] { background: #FF6C2F; border-color: #FF6C2F; }
+.switch-btn[aria-checked="true"] i { left: 25px; background: #fff; }
+.tune-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.tune-fix { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; border-radius: 12px; border: 1.5px solid var(--ink); background: #fff; font-size: 14px; }
+.tune-fix .btn { min-height: 40px; padding: 0 14px; font-size: 14px; }
+.pk.fixing .pk-w, .pk.fixing .pk-b { cursor: pointer; }

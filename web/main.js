@@ -1,12 +1,13 @@
 import { loadSeparator, isGpuError, QUALITY, modelBytes, highQualitySupport, isModelSaved } from './model.js';
-import { saveSong, listSongs, getSong, deleteSong, toInt16, toFloat32, saveChords, saveLyrics } from './library.js';
+import { saveSong, listSongs, getSong, deleteSong, toInt16, toFloat32, saveChords, saveLyrics, saveMelody } from './library.js';
 import { jobKey, loadSections, saveSection, clearJob, clearOldJobs, keepAwake, titleProgress, canNotify, askToNotify, notifyDone } from './resume.js';
 import { fetchLyrics, lrcFile, needsEnglishLetters, toEnglishLetters, parsePasted, alignToSinging } from './lyrics.js';
 import { suggestChords, tidyChordName, chordSheet, chordLabel, CHORD_STYLES, NO_CHORD } from './chords.js';
 import { decodeFile, toAudioBuffer, computePeaks, renderMixToWav, SAMPLE_RATE } from './audio.js';
 import { Player } from './player.js';
 import { setupAbout } from './about.js';
-import { chordKeys, makeKeyboard } from './piano.js';
+import { chordKeys, makeKeyboard, NOTE_NAMES } from './piano.js';
+import { suggestMelody, noteAt } from './melody.js';
 import { setupRecording, recBusy, stopRecording, songOpened, songDeleted, voiceRowInfo } from './record-ui.js';
 import { track, reportStorage } from './telemetry.js';
 
@@ -334,7 +335,7 @@ async function remember(stems) {
     const original = toInt16(interleave(current.audio));
     const bytes = original.byteLength + Object.values(packed).reduce((n, a) => n + a.byteLength, 0);
     const now = Date.now();
-    await saveSong({ id: current.id, name: current.name, credit: current.credit ?? null, duration: current.audio.duration, quality: current.quality, quick: current.quick, created: current.created ?? now, updated: now, bytes, stems: packed, original, chords: current.chords ?? null, lyrics: current.lyrics ?? null });
+    await saveSong({ id: current.id, name: current.name, credit: current.credit ?? null, duration: current.audio.duration, quality: current.quality, quick: current.quick, created: current.created ?? now, updated: now, bytes, stems: packed, original, chords: current.chords ?? null, lyrics: current.lyrics ?? null, melody: current.melody ?? null });
     current.created ??= now;
     savedNote.textContent = 'Saved to Your songs on this device.';
     savedNote.hidden = false;
@@ -384,7 +385,7 @@ async function openSaved(id) {
   if (!s) { refreshLibrary(); return; }
   const original = toFloat32(s.original);
   const audio = toAudioBuffer(original);
-  current = { id: s.id, name: s.name, credit: s.credit ?? null, audio, quality: s.quality, quick: s.quick, created: s.created, done: true, chords: s.chords ?? null, lyrics: s.lyrics ?? null };
+  current = { id: s.id, name: s.name, credit: s.credit ?? null, audio, quality: s.quality, quick: s.quick, created: s.created, done: true, chords: s.chords ?? null, lyrics: s.lyrics ?? null, melody: s.melody ?? null };
   const stems = Object.fromEntries(Object.entries(s.stems).map(([k, v]) => [k, toFloat32(v)]));
   openMixer(stems);
   statsEl.textContent = `Opened from Your songs. Split ${fmtDate(s.updated)}.`;
@@ -512,6 +513,7 @@ function openMixer(stems) {
   globalPeak = Math.max(0.05, ...Object.values(peaks).map((p) => Math.max(...p)));
 
   stopRecording();
+  tuneAbort?.abort();
   buildRows(layers, peaks);
   player.load(layers);
   songName.textContent = current.name;
@@ -690,6 +692,7 @@ function updateOverlays() {
     host.querySelector('.playhead').style.left = pos;
   }
   tNow.textContent = fmt(player.position());
+  tuneTick(player.position());
   dNow.textContent = tNow.textContent;
   updateChordNow();
   updateLyricsNow();
@@ -698,6 +701,8 @@ function updateOverlays() {
 // Everything that depends on player state.
 function updateMixer() {
   if (!player) return;
+  resetTuneSound(); // play, pause or a jump: start the tune's piano notes afresh
+  lastNote = -2;
   playBtn.classList.toggle('is-playing', player.playing);
   playBtn.setAttribute('aria-label', player.playing ? 'Pause' : 'Play');
 
@@ -950,22 +955,60 @@ function updateChordNow() {
   if (chip) chList.scrollLeft = chip.offsetLeft - chList.clientWidth / 2 + chip.offsetWidth / 2;
 }
 
-// ---- Piano guide: which keys to press for the chord that's playing ----------
-const pianoBox = $('pianoBox'), pianoBtn = $('pianoBtn'), pianoSay = $('pianoSay');
-const keyboard = makeKeyboard($('piano'));
-let pianoOn = true;
-try { pianoOn = localStorage.getItem('unmix-piano') !== 'off'; } catch { /* storage off */ }
+// ---- Piano guide --------------------------------------------------------------
+// Chords only: right hand plays the chord, left hand its bass note.
+// "Play the tune" on: right hand plays the singer's melody (found in the vocals
+// layer), left hand plays the chord, with falling notes above the keys.
+const pianoBox = $('pianoBox'), pianoBtn = $('pianoBtn'), pianoSay = $('pianoSay'), pianoHost = $('piano');
+const tuneSw = $('tuneSw'), tuneBar = $('tuneBar'), tuneFind = $('tuneFind'), tuneStatus = $('tuneStatus');
+const tuneHear = $('tuneHear'), tuneHearRow = $('tuneHearRow'), tuneFix = $('tuneFix'), tuneFixText = $('tuneFixText');
+const keyboard = makeKeyboard(pianoHost);
+const noteLabel = (m) => NOTE_NAMES[m % 12] + (Math.floor(m / 12) - 1);
+let pianoOn = true, tuneOn = false, tuneAbort = null, lastNote = -2, fixing = -1;
+try { pianoOn = localStorage.getItem('unmix-piano') !== 'off'; tuneOn = localStorage.getItem('unmix-tune') === 'on'; tuneHear.checked = localStorage.getItem('unmix-tune-hear') === 'on'; } catch { /* storage off */ }
+const tuneNotes = () => current?.melody?.notes || null;
+
 pianoBtn.addEventListener('click', () => {
   pianoOn = !pianoOn;
   try { localStorage.setItem('unmix-piano', pianoOn ? 'on' : 'off'); } catch { /* storage off */ }
   chordIdx = -2;
   updateChordNow();
 });
+tuneSw.addEventListener('click', () => {
+  tuneOn = !tuneOn;
+  try { localStorage.setItem('unmix-tune', tuneOn ? 'on' : 'off'); } catch { /* storage off */ }
+  chordIdx = -2; lastNote = -2;
+  updateChordNow();
+});
+tuneHear.addEventListener('change', () => { try { localStorage.setItem('unmix-tune-hear', tuneHear.checked ? 'on' : 'off'); } catch { /* storage off */ } resetTuneSound(); });
+tuneFind.addEventListener('click', findTune);
+
+function leftHandChord(name, easy) {
+  const k = chordKeys(name, easy);
+  if (!k) return null;
+  if (easy) return { notes: k.left, names: k.names.left };
+  // The chord's notes (and its bass note) within the octave below middle C,
+  // so the left hand never crosses into the right hand's keys.
+  const pcs = new Set([k.left[0] % 12, ...k.right.map((m) => m % 12)]);
+  const notes = [...pcs].map((pc) => 48 + pc).sort((a, b) => a - b);
+  return { notes, names: notes.map((m) => NOTE_NAMES[m % 12]) };
+}
+
 function showPiano(i) {
   pianoBtn.hidden = !view.length;
   pianoBtn.setAttribute('aria-pressed', String(pianoOn));
   pianoBox.hidden = !pianoOn || !view.length;
   if (pianoBox.hidden) return;
+  tuneSw.setAttribute('aria-checked', String(tuneOn));
+  const notes = tuneNotes();
+  tuneBar.hidden = !tuneOn;
+  tuneFind.hidden = !!notes || !!tuneAbort;
+  tuneHearRow.hidden = !notes;
+  $('pianoNextLabel').textContent = tuneOn && notes ? 'Next note' : 'Next chord';
+  if (tuneOn && notes) { lastNote = -2; tuneTick(player?.position() ?? 0, true); return; }
+  if (tuneOn && !notes && !tuneAbort) tuneStatus.textContent = player?.find('vocals') ? 'Unmix can read the tune from the singing.' : 'This song has no vocals layer to read the tune from.';
+  keyboard.fall(null);
+  tuneFix.hidden = true;
   const easy = chordStyle === 'easy';
   const now = i >= 0 ? chordKeys(view[i].name, easy) : null;
   const next = chordKeys(view[i + 1]?.name, easy);
@@ -973,6 +1016,132 @@ function showPiano(i) {
   pianoSay.textContent = '';
   if (!now) { pianoSay.textContent = i < 0 ? 'Get ready for the first chord.' : 'No chord here: rest.'; return; }
   pianoSay.append(`${view[i].name}: right hand `, Object.assign(document.createElement('b'), { textContent: now.names.right.join(' ') }), ', left hand ', Object.assign(document.createElement('b'), { textContent: now.names.left.join(' ') }));
+}
+
+/** Every frame while "Play the tune" is on: light the melody note and chord, draw the falling notes. */
+function tuneTick(t, force = false) {
+  const notes = tuneNotes();
+  if (!tuneOn || !notes || pianoBox.hidden) return;
+  const easy = chordStyle === 'easy';
+  const ni = noteAt(notes, t);
+  const ci = chordAt(t);
+  const lh = ci >= 0 ? leftHandChord(view[ci].name, easy) : null;
+  // Next note: the one after the current, or the next to come.
+  let nextIdx = ni >= 0 ? ni + 1 : notes.findIndex((n) => n.t > t);
+  if (nextIdx < 0 || nextIdx >= notes.length) nextIdx = -1;
+  if (force || ni !== lastNote || ci !== chordIdx) {
+    lastNote = ni;
+    const now = { right: ni >= 0 ? [notes[ni].m] : [], left: lh?.notes || [] };
+    const next = nextIdx >= 0 ? { right: [notes[nextIdx].m], left: [] } : null;
+    keyboard.show(now, next);
+    pianoSay.textContent = '';
+    const b = (x) => Object.assign(document.createElement('b'), { textContent: x });
+    pianoSay.append('Right hand ', b(ni >= 0 ? NOTE_NAMES[notes[ni].m % 12] : '–'), ci >= 0 && view[ci].name !== NO_CHORD ? ', left hand ' : '', ci >= 0 && lh ? b(`${view[ci].name} (${lh.names.join(' ')})`) : '');
+    showFix(t);
+  }
+  const ahead = pianoHost.querySelector('.pk-fall').clientHeight > 160 ? 3.5 : 2.2;
+  const bars = [];
+  for (let k = Math.max(0, notes.findIndex((n) => n.t + n.d >= t)); k >= 0 && k < notes.length && notes[k].t < t + ahead; k++) bars.push({ m: notes[k].m, t: notes[k].t, d: notes[k].d, kind: 'rh', label: NOTE_NAMES[notes[k].m % 12] });
+  for (let k = Math.max(0, ci); k < view.length && view[k].t < t + ahead; k++) {
+    const end = view[k + 1]?.t ?? player.duration;
+    if (end < t) continue;
+    const chord = leftHandChord(view[k].name, easy);
+    for (const m of chord?.notes || []) bars.push({ m, t: view[k].t, d: end - view[k].t - 0.05, kind: 'lh' });
+  }
+  keyboard.fall(bars, t, ahead);
+  if (player?.playing && tuneHear.checked) scheduleTune(t, notes);
+}
+
+// "Hear the tune on piano": soft piano-like notes, scheduled a little ahead in step with the song.
+let tuneSent = new Set(), tuneSession = 0, tuneVoices = [];
+function resetTuneSound() {
+  tuneSent = new Set(); tuneSession++;
+  for (const o of tuneVoices) { try { o.stop(); } catch { /* done */ } }
+  tuneVoices = [];
+}
+function scheduleTune(t, notes) {
+  const ctx = player.ctx;
+  for (let k = Math.max(0, notes.findIndex((n) => n.t >= t - 0.02)); k >= 0 && k < notes.length && notes[k].t < t + 0.3; k++) {
+    const key = `${tuneSession}:${k}`;
+    if (tuneSent.has(key)) continue;
+    tuneSent.add(key);
+    const n = notes[k], when = ctx.currentTime + Math.max(0, n.t - t), f = 440 * 2 ** ((n.m - 69) / 12);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0, when);
+    g.gain.linearRampToValueAtTime(0.22, when + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.06, when + Math.min(0.5, n.d));
+    g.gain.exponentialRampToValueAtTime(0.0008, when + n.d + 0.35);
+    g.connect(ctx.destination);
+    for (const [type, mul, lvl] of [['triangle', 1, 1], ['sine', 2, 0.35], ['sine', 3, 0.12]]) {
+      const o = ctx.createOscillator(), og = ctx.createGain();
+      o.type = type; o.frequency.value = f * mul; og.gain.value = lvl;
+      o.connect(og).connect(g);
+      o.start(when); o.stop(when + n.d + 0.4);
+      tuneVoices.push(o);
+      o.onended = () => { tuneVoices = tuneVoices.filter((x) => x !== o); };
+    }
+  }
+}
+
+// Fixing a wrong note: pause, then tap the right key (or remove the note).
+function showFix(t) {
+  const notes = tuneNotes();
+  const paused = !player?.playing;
+  fixing = -1;
+  if (notes && paused) {
+    fixing = noteAt(notes, t);
+    if (fixing < 0) { const prev = notes.findLastIndex((n) => n.t <= t); if (prev >= 0 && t - (notes[prev].t + notes[prev].d) < 0.6) fixing = prev; }
+  }
+  tuneFix.hidden = fixing < 0;
+  pianoHost.classList.toggle('fixing', fixing >= 0);
+  if (fixing < 0) return;
+  const n = notes[fixing];
+  tuneFixText.textContent = `Note at ${fmtT(n.t)} is ${noteLabel(n.m)}. Wrong? Tap the right key.`;
+  $('tuneUseAi').hidden = n.ai == null || n.ai === n.m;
+}
+pianoHost.addEventListener('click', (e) => {
+  const key = e.target.closest('[data-m]');
+  const notes = tuneNotes();
+  if (!key || fixing < 0 || !notes || player?.playing) return;
+  notes[fixing].m = Number(key.dataset.m);
+  saveTune(); lastNote = -2; tuneTick(player.position(), true);
+  track('melody_edit', {});
+});
+$('tuneRemove').addEventListener('click', () => {
+  const notes = tuneNotes();
+  if (fixing < 0 || !notes) return;
+  notes.splice(fixing, 1);
+  saveTune(); lastNote = -2; tuneTick(player.position(), true);
+});
+$('tuneUseAi').addEventListener('click', () => {
+  const notes = tuneNotes();
+  if (fixing < 0 || !notes) return;
+  notes[fixing].m = notes[fixing].ai;
+  saveTune(); lastNote = -2; tuneTick(player.position(), true);
+});
+function saveTune() { if (current?.id && current.created) saveMelody(current.id, current.melody).catch(() => {}); }
+
+async function findTune() {
+  const vocals = player?.find('vocals');
+  if (!vocals) { tuneStatus.textContent = 'This song has no vocals layer to read the tune from.'; return; }
+  const song = current;
+  tuneAbort = new AbortController();
+  tuneFind.hidden = true;
+  tuneStatus.textContent = 'Listening to the singing… 0%';
+  try {
+    const notes = await suggestMelody(vocals.buffer, { signal: tuneAbort.signal, onProgress: (f) => { tuneStatus.textContent = `Listening to the singing… ${Math.round(f * 100)}%`; } });
+    if (song !== current) return;
+    current.melody = { notes };
+    saveTune();
+    tuneStatus.textContent = notes.length ? `Found ${notes.length} notes. Singing slides between notes, so some may be off: pause and tap a key to fix one.` : 'No clear tune found in the singing.';
+    track('melody_done', { notes: notes.length });
+  } catch (err) {
+    if (err?.name !== 'AbortError') { tuneStatus.textContent = `Couldn’t read the tune: ${err?.message || err}`; track('melody_fail', { reason: String(err?.message || err).slice(0, 120) }); }
+  } finally {
+    tuneAbort = null;
+    chordIdx = -2;
+    updateChordNow();
+  }
 }
 
 function openEditor(index, atTime) {

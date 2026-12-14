@@ -12,13 +12,13 @@ const MODEL_URL = '/basic-pitch/model.json';
 // Basic Pitch constants (from basic_pitch/constants.py).
 const RATE = 22050;
 const FFT_HOP = 256;
-const FPS = Math.floor(RATE / FFT_HOP); // 86 frames a second
+export const FPS = Math.floor(RATE / FFT_HOP); // 86 frames a second
 const WINDOW = RATE * 2 - FFT_HOP; // 43844 samples per model call
 const OVERLAP_FRAMES = 30;
 const HALF_OVERLAP = OVERLAP_FRAMES / 2;
 const OVERLAP = OVERLAP_FRAMES * FFT_HOP;
 const HOP = WINDOW - OVERLAP;
-const LOWEST_MIDI = 21; // the model's 88 outputs are A0..C8
+export const LOWEST_MIDI = 21; // the model's 88 outputs are A0..C8
 
 /** The layers that carry the harmony. Drums would only confuse it. */
 export const HARMONY_LAYERS = ['guitar', 'piano', 'bass', 'other'];
@@ -63,7 +63,7 @@ async function loadModel(tf) {
 }
 
 /** Mix [{ buffer, gain }] stereo AudioBuffers down to 22,050 Hz mono, the rate Basic Pitch expects. */
-async function toModelAudio(tracks) {
+export async function toModelAudio(tracks) {
   const length = Math.ceil((tracks[0].buffer.length * RATE) / tracks[0].buffer.sampleRate);
   const ctx = new OfflineAudioContext(1, length, RATE);
   for (const { buffer, gain } of tracks) {
@@ -83,7 +83,7 @@ async function toModelAudio(tracks) {
 }
 
 /** Run Basic Pitch; returns one row of 88 note probabilities per frame (86 a second). */
-async function noteFrames(audio, onProgress, signal) {
+export async function noteFrames(audio, onProgress, signal, { onsets = null } = {}) {
   const tf = await loadTf();
   const model = await loadModel(tf);
   const padded = new Float32Array(audio.length + OVERLAP / 2);
@@ -96,15 +96,18 @@ async function noteFrames(audio, onProgress, signal) {
     onProgress?.(w / windows);
     const chunk = new Float32Array(WINDOW);
     chunk.set(padded.subarray(w * HOP, w * HOP + WINDOW));
-    const out = tf.tidy(() => {
+    const [out, on] = tf.tidy(() => {
       const input = tf.tensor3d(chunk, [1, WINDOW, 1]);
-      const res = model.execute(input, ['Identity_1']);
-      const t = Array.isArray(res) ? res[0] : res;
-      return t.slice([0, HALF_OVERLAP, 0], [1, t.shape[1] - OVERLAP_FRAMES, 88]).reshape([-1, 88]);
+      const res = model.execute(input, onsets ? ['Identity_1', 'Identity_2'] : ['Identity_1']);
+      const list = Array.isArray(res) ? res : [res];
+      const cut = (t) => t.slice([0, HALF_OVERLAP, 0], [1, t.shape[1] - OVERLAP_FRAMES, 88]).reshape([-1, 88]);
+      return [cut(list[0]), onsets ? cut(list[1]) : null];
     });
     const rows = await out.array();
     out.dispose();
-    for (const r of rows) { if (frames.length < wanted) frames.push(r); }
+    const onRows = on ? await on.array() : null;
+    on?.dispose();
+    rows.forEach((r, i) => { if (frames.length < wanted) { frames.push(r); if (onsets) onsets.push(onRows[i]); } });
     await new Promise((r) => setTimeout(r, 0)); // keep the page responsive
   }
   onProgress?.(1);
