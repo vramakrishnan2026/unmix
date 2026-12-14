@@ -1,5 +1,5 @@
-// Your voice takes, kept on this device (IndexedDB), and how they are put
-// together into one "Your voice" layer.
+// Your recorded takes, kept on this device (IndexedDB), and how they are put
+// together into one "Your part" layer.
 //
 // A take is { id, songId, n, start (song seconds), sampleRate, data: Int16Array
 // (mono), created, rank }. Takes are stacked: the one with the highest rank

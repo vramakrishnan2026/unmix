@@ -125,9 +125,9 @@ back. Saved with the song as `{ lines, ai, source: 'ai' | 'pasted' | 'edited' }`
 Cost: whisper-large-v3-turbo is about 47 neurons per audio minute; the free
 allocation is 10,000 neurons a day (roughly 200 minutes of singing).
 
-## Recording your voice
+## Recording your part (voice or instrument)
 
-The Record panel records from a microphone onto a seventh layer, "Your voice".
+The Record panel records from a microphone onto a seventh layer, "Your part": singing, or an instrument through the mic or a USB audio interface.
 It all happens on the device: the mic is captured by a small AudioWorklet in
 the player's own AudioContext (`web/recorder.js`), so each recorded sample has
 a time on the same clock the song plays on, and takes are saved in IndexedDB
@@ -139,7 +139,7 @@ a time on the same clock the song plays on, and takes are saved in IndexedDB
 - **Loop takes** loops the section and keeps each full pass as a new take.
 - Takes stack: the one most recently recorded or picked with "Use this" wins
   where takes overlap, with a 12 ms crossfade at its edges.
-- **Voice timing** moves every take earlier by the device's delay (speaker out
+- **Timing** moves every take earlier by the device's delay (speaker out
   plus mic in). It starts from what the browser reports, "Measure delay" plays
   clicks out loud and times them through the mic, and the number can be nudged
   or typed. It's kept per device and applies to all takes at once.
@@ -147,8 +147,8 @@ a time on the same clock the song plays on, and takes are saved in IndexedDB
   ConvolverNode on the voice layer, from an impulse response made on the device
   (`makeReverb` in `web/audio.js`). Takes stay dry; the downloads include it.
   The choice is kept per song in localStorage.
-- Downloads: the normal mix (named "… with my voice" when the voice is on) and
-  "My voice only".
+- Downloads: the normal mix (named "… with my part" when it's on) and
+  "My part only".
 - The "i" notes have a Listen button. `/api/voice?clip=modes|timing` speaks the
   fixed note text with Deepgram Aura-2 on Workers AI (voice "thalia"); browsers
   keep the clip for a year, and the page falls back to the device's own speech

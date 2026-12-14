@@ -355,3 +355,18 @@ main { flex: 1; padding-bottom: 24px; }
 .about-ok input { width: 18px; height: 18px; margin-top: 2px; accent-color: var(--ink); flex: none; }
 .about-link { padding: 0; font-size: inherit; font-weight: 600; }
 .about .chips { flex-wrap: wrap; overflow: visible; }
+
+/* Play bar pinned to the bottom of the screen */
+.mix { padding-bottom: 104px; }
+.dock { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; background: rgba(242, 241, 236, .96); border-top: 1.5px solid var(--ink); padding-bottom: env(safe-area-inset-bottom); }
+@supports (backdrop-filter: blur(8px)) { .dock { background: rgba(242, 241, 236, .85); backdrop-filter: blur(8px); } }
+.dock-in { max-width: 1240px; margin: 0 auto; padding: 10px 20px; display: flex; align-items: center; gap: 10px; }
+.dock-time { font-size: 15px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; margin-right: auto; }
+.dock-time b { color: var(--ink); font-weight: 700; }
+.dock-rec { min-height: 48px; padding: 0 18px; border: 0; border-radius: 999px; background: #D7263D; color: #fff; font-weight: 800; }
+.dock-rec.is-recording { background: var(--ink); }
+.dock-rec.is-recording .rec-dot { border-radius: 2px; }
+.dock .rec-dot { width: 12px; height: 12px; }
+.dock .round { width: 52px; height: 52px; }
+@media (max-width: 420px) { .dock-rec #dockRecLabel { display: none; } .dock-rec { width: 48px; padding: 0; } }
+@media (min-width: 900px) { .dock-in { padding: 12px 32px; } .dock .round { width: 56px; height: 56px; } }

@@ -52,6 +52,20 @@ export function setupRecording(deps) {
 
   document.querySelectorAll('input[name="recMode"]').forEach((r) => r.addEventListener('change', showHint));
   el.recBtn.addEventListener('click', () => (rec ? stopRecording() : startRecording()));
+  // The Record button in the bottom play bar does the same, and follows its state.
+  const dockRec = $('dockRec');
+  if (dockRec) {
+    dockRec.addEventListener('click', () => (rec ? stopRecording() : startRecording()));
+    const mirror = () => {
+      const on = el.recBtn.classList.contains('is-recording');
+      dockRec.classList.toggle('is-recording', on);
+      $('dockRecLabel').textContent = on ? 'Stop' : 'Record';
+      dockRec.setAttribute('aria-label', on ? 'Stop recording' : 'Record');
+      dockRec.disabled = el.recBtn.disabled;
+    };
+    new MutationObserver(mirror).observe(el.recBtn, { attributes: true });
+    mirror();
+  }
 
   el.recDelayDown.addEventListener('click', () => setDelay((delayMs ?? 0) - 10));
   el.recDelayUp.addEventListener('click', () => setDelay((delayMs ?? 0) + 10));
@@ -94,7 +108,7 @@ function listen(btn) {
   const done = () => { if (listening === btn) stopListening(); };
   // A recorded voice (the same on every device), made by Cloudflare's text-to-speech.
   // If it can't be fetched, the device's own voice reads the note instead.
-  const audio = new Audio(`/api/voice?clip=${btn.dataset.clip}&v=1`);
+  const audio = new Audio(`/api/voice?clip=${btn.dataset.clip}&v=2`);
   voiceClip = audio;
   audio.onended = done;
   audio.play().catch(() => {
@@ -484,7 +498,7 @@ async function downloadVoice() {
   el.recVoiceDl.textContent = 'Preparing…';
   try {
     const blob = await renderMixToWav([{ buffer: voice.buffer, gain: voice.vol, reverb: voice.reverb }], voice.buffer.length);
-    app.saveBlob(blob, `${song.name} – my voice.wav`);
+    app.saveBlob(blob, `${song.name} – my part.wav`);
     track('download_voice', {});
   } catch (err) {
     status(err?.message || String(err));
@@ -494,4 +508,8 @@ async function downloadVoice() {
   }
 }
 
-function status(text) { el.recStatus.textContent = text; }
+function status(text) {
+  el.recStatus.textContent = text;
+  // Someone using the bottom bar may not see the panel: bring a problem into view.
+  if (text && !rec && document.activeElement?.id === 'dockRec') el.recStatus.scrollIntoView({ behavior: 'smooth', block: 'center' });
+}

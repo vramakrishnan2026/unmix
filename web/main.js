@@ -19,7 +19,7 @@ const INKS = [
   { name: 'other', label: 'Other', c: '#E8C400', tint: '#F7F1CF' },
 ];
 // Your recorded voice, shown as a seventh layer once there's a take.
-export const VOICE = { name: 'voice', label: 'Your voice', c: '#D7263D', tint: '#FBE3E6' };
+export const VOICE = { name: 'voice', label: 'Your part', c: '#D7263D', tint: '#FBE3E6' };
 const inkOf = (name) => (name === VOICE.name ? VOICE : INKS.find((k) => k.name === name));
 const QUICK_SECONDS = 30;
 const OVERVIEW_OFFSETS = [[0, 0], [3, 2], [-3, -2], [4, -3], [-2, 3], [2, 4], [1, -4]];
@@ -29,7 +29,7 @@ const views = { pick: $('viewPick'), split: $('viewSplit'), mix: $('viewMix') };
 const fileInput = $('file'), quickBox = $('quick');
 const splitTitle = $('splitTitle'), splitStatus = $('splitStatus'), splitBar = $('splitBar'), splitNote = $('splitNote');
 const cancelBtn = $('cancel'), retryBtn = $('retry'), newSongBtn = $('newSong');
-const overview = $('overview'), tNow = $('tNow'), tLoop = $('tLoop'), tEnd = $('tEnd');
+const overview = $('overview'), tNow = $('tNow'), tLoop = $('tLoop'), tEnd = $('tEnd'), dNow = $('dNow'), dEnd = $('dEnd');
 const playBtn = $('play'), songName = $('songName'), summary = $('summary');
 const loopBtn = $('loop'), loopLabel = $('loopLabel'), loopClear = $('loopClear');
 const layersEl = $('layers'), statsEl = $('stats');
@@ -515,6 +515,7 @@ function openMixer(stems) {
   player.load(layers);
   songName.textContent = current.name;
   tEnd.textContent = fmt(duration);
+  dEnd.textContent = fmt(duration);
   show('mix');
   drawAll();
   updateQuality();
@@ -538,7 +539,7 @@ function buildRows(layers, peaks) {
   rows = layers.map((l) => buildRow(l.name, peaks[l.name]));
 }
 
-/** Add the "Your voice" row, or give it new peaks. Removes it when peaks is null. */
+/** Add the "Your part" row, or give it new peaks. Removes it when peaks is null. */
 export function setVoiceRow(peaks) {
   const i = rows.findIndex((r) => r.ink.name === VOICE.name);
   if (!peaks) { if (i >= 0) { rows[i].el.remove(); rows.splice(i, 1); } return; }
@@ -688,6 +689,7 @@ function updateOverlays() {
     host.querySelector('.playhead').style.left = pos;
   }
   tNow.textContent = fmt(player.position());
+  dNow.textContent = tNow.textContent;
   updateChordNow();
   updateLyricsNow();
 }
@@ -702,7 +704,7 @@ function updateMixer() {
   const out = player.layers.filter((l) => l.lifted && l.name !== VOICE.name).map((l) => inkOf(l.name).label.toLowerCase());
   let text = `${playing.length} of ${player.layers.length} layers playing`;
   if (out.length) text += `, ${out.join(' and ')} lifted out`;
-  if (player.find(VOICE.name)?.lifted) text += ', your voice muted';
+  if (player.find(VOICE.name)?.lifted) text += ', your part muted';
   if (player.solo) text = `Only ${inkOf(player.solo).label.toLowerCase()} playing (solo)`;
   summary.textContent = text;
 
@@ -772,7 +774,7 @@ export async function downloadMix(btn) {
       track('download', { chords: chords.length > 0, chordStyle, lifted: out.join(','), solo: player.solo || '', quality: current.quality, voice: withVoice });
       // A soloed layer is all that's in the file, so name it: "Song – guitar only.wav".
       let what = player.solo ? `${inkOf(player.solo).label.toLowerCase()} only` : out.length ? `without ${out.join(' and ')}` : 'mix';
-      if (withVoice && !player.solo) what += ' with my voice';
+      if (withVoice && !player.solo) what += ' with my part';
       saveBlob(blob, `${current.name} – ${what}.wav`);
       if (chords.length) {
         setTimeout(downloadSheet, 400);

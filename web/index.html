@@ -95,23 +95,11 @@
     <div class="times" aria-hidden="true"><span id="tNow">0:00</span><span id="tLoop"></span><span id="tEnd">0:00</span></div>
 
     <div class="transport">
-      <button id="play" class="round" aria-label="Play">
-        <svg class="i-play" width="18" height="20" viewBox="0 0 18 20" aria-hidden="true"><path d="M2 1l15 9-15 9z" fill="currentColor"/></svg>
-        <svg class="i-pause" width="16" height="18" viewBox="0 0 16 18" aria-hidden="true"><rect x="1" width="5" height="18" fill="currentColor"/><rect x="10" width="5" height="18" fill="currentColor"/></svg>
-      </button>
       <div class="song">
         <h1 id="songName">Song</h1>
         <p id="summary"></p>
       </div>
       <div class="transport-actions">
-        <button id="loop" class="btn btn-outline btn-loop" aria-pressed="false" disabled>
-          <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 8a5 5 0 0 1 5-4h5l-2-2M14 4l-2 2M16 12a5 5 0 0 1-5 4H6l2 2M6 16l2-2"/></svg>
-          <span id="loopLabel">Loop</span>
-        </button>
-        <button id="loopClear" class="btn btn-outline btn-clear" hidden aria-label="Clear the loop">
-          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>
-          <span class="clear-label">Clear loop</span>
-        </button>
         <button id="download" class="btn btn-outline desk-only">Download backing track</button>
       </div>
     </div>
@@ -218,7 +206,7 @@
           <div class="rec-meter" id="recMeter" role="meter" aria-label="Microphone level" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
           <span class="fine rec-db" id="recDb">–</span>
         </div>
-        <p class="fine">Wear headphones, so the mic records only you. Keep the bar out of the red.</p>
+        <p class="fine">Wear headphones, so the mic records only you and your instrument. Keep the bar out of the red.</p>
       </div>
 
       <div class="rec-block">
@@ -269,22 +257,22 @@
           <label><input type="radio" name="recFx" value="hall"><span>Hall</span></label>
         </div>
         <label class="rec-amount"><span>Amount</span><input id="recFxAmount" type="range" min="0" max="100" value="35" aria-label="Reverb amount"><output id="recFxOut">35%</output></label>
-        <p class="fine">Makes your voice sound like it’s in a room, studio or hall. It’s in the downloads too; your takes themselves stay dry.</p>
+        <p class="fine">Makes your singing or playing sound like it’s in a room, studio or hall. It’s in the downloads too; your takes themselves stay dry.</p>
       </div>
 
       <div class="rec-block rec-rule">
         <div class="rec-row">
-          <span class="rec-label">Voice timing</span>
-          <button class="info-i" id="recTimeInfo" aria-expanded="false" aria-controls="recTimeNote" aria-label="What is voice timing?"><span>i</span></button>
+          <span class="rec-label">Timing</span>
+          <button class="info-i" id="recTimeInfo" aria-expanded="false" aria-controls="recTimeNote" aria-label="What is timing?"><span>i</span></button>
         </div>
         <div class="info-note" id="recTimeNote" hidden>
           <button class="info-listen" data-clip="timing"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6h3l4-3v10l-4-3H2z" fill="currentColor"/><path d="M11.5 5.5a3.5 3.5 0 010 5M13 3.5a6 6 0 010 9" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round"/></svg><span>Listen</span></button>
-          <p>Your voice reaches the recording a little after the music, because the mic and the device need a moment to handle sound. This number moves your voice earlier so it sits on the beat.</p>
+          <p>What you record reaches the app a little after the music, because the mic and the device need a moment to handle sound. This number moves your part earlier so it sits on the beat.</p>
           <p>Press <b>Measure delay</b> once on each device, with the speakers on. If it still sounds late or early, nudge it by 10 ms or type a number. Bluetooth headphones usually need 150 ms or more.</p>
         </div>
         <div class="rec-row rec-delay">
           <button id="recDelayDown" class="btn btn-outline btn-sm" aria-label="10 milliseconds less">−10 ms</button>
-          <label class="rec-ms"><input id="recDelay" type="number" min="0" max="1000" step="1" inputmode="numeric" aria-label="Voice delay in milliseconds"> ms</label>
+          <label class="rec-ms"><input id="recDelay" type="number" min="0" max="1000" step="1" inputmode="numeric" aria-label="Delay in milliseconds"> ms</label>
           <button id="recDelayUp" class="btn btn-outline btn-sm" aria-label="10 milliseconds more">+10 ms</button>
           <button id="recMeasure" class="btn btn-outline btn-sm">Measure delay</button>
         </div>
@@ -292,8 +280,8 @@
 
       <div class="rec-block rec-rule" id="recDownloads" hidden>
         <div class="ch-actions">
-          <button id="recMixDl" class="btn btn-primary btn-sm">Download mix with my voice</button>
-          <button id="recVoiceDl" class="btn btn-outline btn-sm">My voice only</button>
+          <button id="recMixDl" class="btn btn-primary btn-sm">Download mix with my part</button>
+          <button id="recVoiceDl" class="btn btn-outline btn-sm">My part only</button>
         </div>
       </div>
     </section>
@@ -332,6 +320,25 @@
       <p class="fine" id="stats"></p>
       <p class="fine" id="savedNote" hidden>Saved to Your songs on this device.</p>
     </footer>
+
+    <div class="dock" role="group" aria-label="Playback">
+      <div class="dock-in">
+        <button id="play" class="round" aria-label="Play">
+        <svg class="i-play" width="18" height="20" viewBox="0 0 18 20" aria-hidden="true"><path d="M2 1l15 9-15 9z" fill="currentColor"/></svg>
+        <svg class="i-pause" width="16" height="18" viewBox="0 0 16 18" aria-hidden="true"><rect x="1" width="5" height="18" fill="currentColor"/><rect x="10" width="5" height="18" fill="currentColor"/></svg>
+      </button>
+        <span class="dock-time" aria-hidden="true"><b id="dNow">0:00</b> / <span id="dEnd">0:00</span></span>
+        <button id="loop" class="btn btn-outline btn-loop" aria-pressed="false" disabled>
+          <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 8a5 5 0 0 1 5-4h5l-2-2M14 4l-2 2M16 12a5 5 0 0 1-5 4H6l2 2M6 16l2-2"/></svg>
+          <span id="loopLabel">Loop</span>
+        </button>
+        <button id="loopClear" class="btn btn-outline btn-clear" hidden aria-label="Clear the loop">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+          <span class="clear-label">Clear loop</span>
+        </button>
+        <button id="dockRec" class="btn dock-rec"><span class="rec-dot" aria-hidden="true"></span><span id="dockRecLabel">Record</span></button>
+      </div>
+    </div>
   </section>
   <section id="catalogue" class="catalogue" aria-labelledby="catTitle">
     <h2 id="catTitle">Or try a free song</h2>

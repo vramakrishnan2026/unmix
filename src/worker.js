@@ -272,7 +272,7 @@ const VOICE_MODEL = '@cf/deepgram/aura-2-en';
 const VOICE_SPEAKER = 'thalia';
 const VOICE_CLIPS = {
   modes: 'There are three ways to record. From playhead starts recording from wherever the song is right now, and keeps going until you press Stop. It’s good for a quick run-through, or a whole song in one go. Punch in is for fixing one bit. Drag across a section, like a line you fluffed. It plays a few seconds before it, so you hear the lead-in, records only inside your section, then blends the new take in smoothly. Loop takes plays your section over and over, and records a new take each time round. Pick the best one afterwards.',
-  timing: 'Voice timing. Your voice reaches the recording a little after the music, because the mic and the device need a moment to handle sound. This number moves your voice earlier, so it sits on the beat. Press Measure delay once on each device, with the speakers on. If it still sounds late or early, nudge it by ten milliseconds, or type a number. Bluetooth headphones usually need a hundred and fifty milliseconds or more.',
+  timing: 'Timing. What you record reaches the app a little after the music, because the mic and the device need a moment to handle sound. This number moves your part earlier, so it sits on the beat. Press Measure delay once on each device, with the speakers on. If it still sounds late or early, nudge it by ten milliseconds, or type a number. Bluetooth headphones usually need a hundred and fifty milliseconds or more.',
 };
 
 async function voiceClip(env, url) {
