@@ -249,15 +249,32 @@
       </div>
 
       <div class="rec-block rec-rule" id="recFxBlock" hidden>
-        <span class="rec-label" id="recFxLabel">Reverb</span>
-        <div class="seg" role="radiogroup" aria-labelledby="recFxLabel">
+        <div class="rec-row">
+          <span class="rec-label" id="recFxLabel">Effects</span>
+          <button type="button" class="link fx-reset" id="recFxReset">Reset</button>
+        </div>
+        <div class="fx-grid">
+          <label class="fx-row"><span>Polish</span><input type="range" data-fx="polish" min="0" max="100" step="1" aria-label="Polish"><output data-fx-out="polish" data-unit="%"></output></label>
+          <label class="fx-row"><span>Echo</span><input type="range" data-fx="echo" min="0" max="100" step="1" aria-label="Echo"><output data-fx-out="echo" data-unit="%"></output></label>
+          <label class="fx-row"><span>Doubler</span><input type="range" data-fx="doubler" min="0" max="100" step="1" aria-label="Doubler"><output data-fx-out="doubler" data-unit="%"></output></label>
+        </div>
+        <span class="rec-label fx-sub" id="recRevLabel">Reverb</span>
+        <div class="seg" role="radiogroup" aria-labelledby="recRevLabel">
           <label><input type="radio" name="recFx" value="" checked><span>Off</span></label>
           <label><input type="radio" name="recFx" value="room"><span>Room</span></label>
           <label><input type="radio" name="recFx" value="studio"><span>Studio</span></label>
           <label><input type="radio" name="recFx" value="hall"><span>Hall</span></label>
         </div>
-        <label class="rec-amount"><span>Amount</span><input id="recFxAmount" type="range" min="0" max="100" value="35" aria-label="Reverb amount"><output id="recFxOut">35%</output></label>
-        <p class="fine">Makes your singing or playing sound like it’s in a room, studio or hall. It’s in the downloads too; your takes themselves stay dry.</p>
+        <div class="fx-grid">
+          <label class="fx-row"><span>Amount</span><input type="range" data-fx="reverbAmount" min="0" max="100" step="1" aria-label="Amount"><output data-fx-out="reverbAmount" data-unit="%"></output></label>
+        </div>
+        <span class="rec-label fx-sub">Tone</span>
+        <div class="fx-grid">
+          <label class="fx-row"><span>Bass</span><input type="range" data-fx="bass" min="-12" max="12" step="1" aria-label="Bass"><output data-fx-out="bass" data-unit=" dB"></output></label>
+          <label class="fx-row"><span>Middle</span><input type="range" data-fx="mid" min="-12" max="12" step="1" aria-label="Middle"><output data-fx-out="mid" data-unit=" dB"></output></label>
+          <label class="fx-row"><span>Treble</span><input type="range" data-fx="treble" min="-12" max="12" step="1" aria-label="Treble"><output data-fx-out="treble" data-unit=" dB"></output></label>
+        </div>
+        <p class="fine">Polish makes singing clearer and steadier. Doubler sounds like two of you. All of it is in the downloads too; your takes themselves stay untouched. Doubler, echo and polish are adapted from <a href="https://github.com/Open-Cosmic-Software/nyxmix" target="_blank" rel="noopener">NyxMix</a> (MIT).</p>
       </div>
 
       <div class="rec-block rec-rule">
@@ -364,7 +381,7 @@
   </div>
 </main>
 
-<footer class="credit fine"><button type="button" class="link about-link" id="aboutOpen">About you</button> · Separation model: HTDemucs 6-stem (Meta), run with the <a href="https://github.com/Ryan5453/unblend" target="_blank" rel="noopener">unblend</a> library (MIT). Chord suggestions: <a href="https://github.com/spotify/basic-pitch-ts" target="_blank" rel="noopener">Basic Pitch</a> (Spotify, Apache-2.0). Unmix counts anonymous usage (no names, songs, files, recordings or IP addresses; only the rough city and country, plus an age group and first name if you choose to share them) to keep this free service running.</footer>
+<footer class="credit fine"><button type="button" class="link about-link" id="aboutOpen">About you</button> · Separation model: HTDemucs 6-stem (Meta), run with the <a href="https://github.com/Ryan5453/unblend" target="_blank" rel="noopener">unblend</a> library (MIT). Chord suggestions: <a href="https://github.com/spotify/basic-pitch-ts" target="_blank" rel="noopener">Basic Pitch</a> (Spotify, Apache-2.0). Doubler, echo and polish effects adapted from <a href="https://github.com/Open-Cosmic-Software/nyxmix" target="_blank" rel="noopener">NyxMix</a> (Open Cosmic Software, MIT). Unmix counts anonymous usage (no names, songs, files, recordings or IP addresses; only the rough city and country, plus an age group and first name if you choose to share them) to keep this free service running.</footer>
 <script type="module" src="./main.js"></script>
 </body>
 </html>

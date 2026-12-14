@@ -143,10 +143,13 @@ a time on the same clock the song plays on, and takes are saved in IndexedDB
   plus mic in). It starts from what the browser reports, "Measure delay" plays
   clicks out loud and times them through the mic, and the number can be nudged
   or typed. It's kept per device and applies to all takes at once.
-- **Reverb** (Off, Room, Studio, Hall, plus an amount) is added live with a
-  ConvolverNode on the voice layer, from an impulse response made on the device
-  (`makeReverb` in `web/audio.js`). Takes stay dry; the downloads include it.
-  The choice is kept per song in localStorage.
+- **Effects** (`web/fx.js`): Polish (low cut, less mud, presence, air and
+  gentle compression), Echo, Doubler, Reverb (Room, Studio, Hall from an
+  impulse response made on the device) and Tone (bass, middle, treble). One
+  chain is built for live playback and again for downloads, so they match.
+  Takes stay untouched. Settings are kept per song in localStorage. The
+  doubler, echo and polish are adapted from NyxMix (Open Cosmic Software, MIT;
+  the licence notice is at the top of `web/fx.js`).
 - Downloads: the normal mix (named "… with my part" when it's on) and
   "My part only".
 - The "i" notes have a Listen button. `/api/voice?clip=modes|timing` speaks the

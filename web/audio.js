@@ -1,5 +1,6 @@
 // Audio helpers: decoding, stem buffers, waveform peaks, WAV export.
 import { SAMPLE_RATE } from 'unblend';
+import { buildFx } from './fx.js';
 
 export { SAMPLE_RATE };
 
@@ -43,7 +44,7 @@ export function computePeaks(buffer, buckets = 1600) {
   return peaks;
 }
 
-/** Mix the given tracks ({ buffer, gain, reverb?: { preset, wet } }) offline and return a 16-bit WAV Blob. */
+/** Mix the given tracks ({ buffer, gain, fx?: effect settings }) offline and return a 16-bit WAV Blob. */
 export async function renderMixToWav(tracks, length, markers = []) {
   const ctx = new OfflineAudioContext(2, length, SAMPLE_RATE);
   for (const t of tracks) {
@@ -51,15 +52,12 @@ export async function renderMixToWav(tracks, length, markers = []) {
     src.buffer = t.buffer;
     const g = ctx.createGain();
     g.gain.value = t.gain;
-    src.connect(g).connect(ctx.destination);
-    if (t.reverb) {
-      const conv = ctx.createConvolver();
-      conv.normalize = false;
-      conv.buffer = makeReverb(t.reverb.preset, SAMPLE_RATE);
-      const wet = ctx.createGain();
-      wet.gain.value = t.reverb.wet;
-      g.connect(conv).connect(wet).connect(ctx.destination);
-    }
+    src.connect(g);
+    if (t.fx) {
+      const chain = buildFx(ctx, t.fx);
+      g.connect(chain.input);
+      chain.output.connect(ctx.destination);
+    } else g.connect(ctx.destination);
     src.start();
   }
   const out = await ctx.startRendering();
@@ -111,36 +109,3 @@ function encodeWav(buffer, markers = []) {
   return new Blob([view], { type: 'audio/wav' });
 }
 
-// Reverb: an impulse response made from decaying noise, different on the left
-// and right so the voice sounds like it's in a space. Made on the device.
-export const REVERBS = {
-  room: { label: 'Room', seconds: 0.7, predelay: 0.005, damp: 0.35 },
-  studio: { label: 'Studio', seconds: 1.3, predelay: 0.012, damp: 0.25 },
-  hall: { label: 'Hall', seconds: 2.8, predelay: 0.025, damp: 0.18 },
-};
-
-export function makeReverb(preset, rate) {
-  const p = REVERBS[preset];
-  const len = Math.round((p.predelay + p.seconds) * rate);
-  const pre = Math.round(p.predelay * rate);
-  const ir = new AudioBuffer({ numberOfChannels: 2, length: len, sampleRate: rate });
-  let seed = 12345;
-  const rand = () => { seed = (seed * 1103515245 + 12345) >>> 0; return seed / 2147483648 - 1; };
-  for (let c = 0; c < 2; c++) {
-    const d = ir.getChannelData(c);
-    let lp = 0;
-    for (let i = pre; i < len; i++) {
-      const t = (i - pre) / rate;
-      // Higher sounds die away sooner: smooth the noise more as the tail goes on.
-      const k = Math.min(0.95, p.damp + (t / p.seconds) * 0.6);
-      lp = lp * k + rand() * (1 - k);
-      d[i] = lp * Math.pow(0.001, t / p.seconds) * 3;
-    }
-  }
-  // Same overall loudness whatever the preset.
-  let e = 0;
-  for (let c = 0; c < 2; c++) for (const v of ir.getChannelData(c)) e += v * v;
-  const g = 1 / Math.sqrt(e / 2 || 1);
-  for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < d.length; i++) d[i] *= g; }
-  return ir;
-}

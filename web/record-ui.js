@@ -4,7 +4,8 @@
 
 import { Mic, micSupported, listMics, click, measureDelay } from './recorder.js';
 import { loadTakes, addTake, useTake, deleteTake, deleteSongTakes, composeVoice, takeAt, takeLength, takeEnd } from './takes.js';
-import { computePeaks, renderMixToWav, makeReverb, SAMPLE_RATE } from './audio.js';
+import { computePeaks, renderMixToWav, SAMPLE_RATE } from './audio.js';
+import { buildFx, FX_DEFAULTS, fxIsFlat } from './fx.js';
 import { track } from './telemetry.js';
 
 const VOICE = 'voice';
@@ -29,7 +30,7 @@ export function setupRecording(deps) {
   for (const id of ['rec', 'recNoMic', 'recMicBlock', 'recMicOn', 'recMic', 'recMeterRow', 'recMeter', 'recDb',
     'recModeInfo', 'recModeNote', 'recModeHint', 'recClick', 'recBtn', 'recBtnLabel', 'recCount', 'recStatus',
     'recTakesBlock', 'recTakesTitle', 'recTakes', 'recTimeInfo', 'recTimeNote', 'recDelay', 'recDelayDown',
-    'recDelayUp', 'recMeasure', 'recDownloads', 'recMixDl', 'recVoiceDl', 'recFxBlock', 'recFxAmount', 'recFxOut']) el[id] = $(id);
+    'recDelayUp', 'recMeasure', 'recDownloads', 'recMixDl', 'recVoiceDl', 'recFxBlock']) el[id] = $(id);
 
   if (!micSupported()) {
     el.recNoMic.hidden = false;
@@ -74,8 +75,9 @@ export function setupRecording(deps) {
   el.recDelay.addEventListener('change', () => setDelay(Number(el.recDelay.value)));
   el.recMeasure.addEventListener('click', measure);
 
-  document.querySelectorAll('input[name="recFx"]').forEach((r) => r.addEventListener('change', () => { saveFx(); applyFx(); }));
-  el.recFxAmount.addEventListener('input', () => { saveFx(); applyFx(); });
+  document.querySelectorAll('input[name="recFx"]').forEach((r) => r.addEventListener('change', () => { readFx(); saveFx(); applyFx(); }));
+  document.querySelectorAll('input[data-fx]').forEach((r) => r.addEventListener('input', () => { readFx(); saveFx(); applyFx(); }));
+  $('recFxReset').addEventListener('click', () => { fx = { ...FX_DEFAULTS }; showFx(); saveFx(); applyFx(); });
   el.recMixDl.addEventListener('click', () => app.downloadMix(el.recMixDl));
   el.recVoiceDl.addEventListener('click', downloadVoice);
 
@@ -370,33 +372,53 @@ export async function songOpened(id) {
   rebuildVoice();
 }
 
-// ---- Reverb ---------------------------------------------------------------------
+// ---- Effects --------------------------------------------------------------------
 
-const fxKey = (id) => `unmix-reverb-${id}`;
+let fx = { ...FX_DEFAULTS };
+const fxKey = (id) => `unmix-fx-${id}`;
 function loadFx(id) {
-  let fx = { preset: '', amount: 35 };
-  try { fx = { ...fx, ...JSON.parse(localStorage.getItem(fxKey(id)) || '{}') }; } catch { /* storage off */ }
-  const radio = document.querySelector(`input[name="recFx"][value="${fx.preset}"]`) || document.querySelector('input[name="recFx"][value=""]');
-  radio.checked = true;
-  el.recFxAmount.value = String(fx.amount);
+  fx = { ...FX_DEFAULTS };
+  try {
+    const saved = JSON.parse(localStorage.getItem(fxKey(id)) || 'null');
+    if (saved) fx = { ...fx, ...saved };
+    else {
+      // Songs that only had reverb (before the other effects existed).
+      const old = JSON.parse(localStorage.getItem(`unmix-reverb-${id}`) || 'null');
+      if (old) fx = { ...fx, reverb: old.preset || '', reverbAmount: old.amount ?? 35 };
+    }
+  } catch { /* storage off */ }
+  showFx();
+}
+function showFx() {
+  (document.querySelector(`input[name="recFx"][value="${fx.reverb}"]`) || document.querySelector('input[name="recFx"][value=""]')).checked = true;
+  for (const input of document.querySelectorAll('input[data-fx]')) input.value = String(fx[input.dataset.fx]);
+  showFxValues();
+}
+function showFxValues() {
+  for (const out of document.querySelectorAll('output[data-fx-out]')) {
+    const v = fx[out.dataset.fxOut];
+    out.value = out.dataset.unit === '%' ? `${v}%` : `${v > 0 ? '+' : ''}${v} dB`;
+  }
+  const amount = document.querySelector('input[data-fx="reverbAmount"]');
+  amount.disabled = !fx.reverb;
+  amount.closest('.fx-row').classList.toggle('off', !fx.reverb);
+}
+function readFx() {
+  fx.reverb = document.querySelector('input[name="recFx"]:checked')?.value || '';
+  for (const input of document.querySelectorAll('input[data-fx]')) fx[input.dataset.fx] = Number(input.value);
+  showFxValues();
 }
 function saveFx() {
   if (!songId) return;
-  const preset = document.querySelector('input[name="recFx"]:checked')?.value || '';
-  try { localStorage.setItem(fxKey(songId), JSON.stringify({ preset, amount: Number(el.recFxAmount.value) })); } catch { /* storage off */ }
+  try { localStorage.setItem(fxKey(songId), JSON.stringify(fx)); } catch { /* storage off */ }
 }
 function applyFx() {
   const player = app?.getPlayer();
-  const preset = document.querySelector('input[name="recFx"]:checked')?.value || '';
-  const amount = Number(el.recFxAmount.value);
-  el.recFxOut.value = `${amount}%`;
-  el.recFxAmount.closest('label').classList.toggle('off', !preset);
-  el.recFxAmount.disabled = !preset;
-  if (player?.find(VOICE)) player.setReverb(VOICE, preset || null, (amount / 100) * 0.9, makeReverb);
+  if (player?.find(VOICE)) player.setFx(VOICE, fxIsFlat(fx) ? null : fx, buildFx);
 }
 
 export function songDeleted(id) {
-  try { localStorage.removeItem(fxKey(id)); } catch { /* storage off */ } deleteSongTakes(id).catch(() => {}); }
+  try { localStorage.removeItem(fxKey(id)); localStorage.removeItem(`unmix-reverb-${id}`); } catch { /* storage off */ } deleteSongTakes(id).catch(() => {}); }
 
 function rebuildVoice() {
   const player = app.getPlayer();
@@ -516,7 +538,7 @@ async function downloadVoice() {
   el.recVoiceDl.disabled = true;
   el.recVoiceDl.textContent = 'Preparing…';
   try {
-    const blob = await renderMixToWav([{ buffer: voice.buffer, gain: voice.vol, reverb: voice.reverb }], voice.buffer.length);
+    const blob = await renderMixToWav([{ buffer: voice.buffer, gain: voice.vol, fx: voice.fx }], voice.buffer.length);
     app.saveBlob(blob, `${song.name} – my part.wav`);
     track('download_voice', {});
   } catch (err) {
