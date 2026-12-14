@@ -760,7 +760,7 @@ export async function downloadMix(btn) {
     all.forEach((b) => { b.disabled = true; });
     btn.textContent = 'Preparing…';
     try {
-      const tracks = player.layers.filter((l) => player.audible(l)).map((l) => ({ buffer: l.buffer, gain: l.vol }));
+      const tracks = player.layers.filter((l) => player.audible(l)).map((l) => ({ buffer: l.buffer, gain: l.vol, reverb: l.reverb }));
       if (!tracks.length) throw new Error('Every layer is lifted out, so there is nothing to save. Put at least one back.');
       const chords = viewChords();
       const blob = await renderMixToWav(tracks, player.layers[0].buffer.length, chords.map((c) => ({ t: c.t, label: c.name })));

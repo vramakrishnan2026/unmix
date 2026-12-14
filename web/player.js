@@ -148,12 +148,34 @@ export class Player {
     if (at !== null) { this.offset = at; this.play({ leadIn: true }); } else this.onChange();
   }
 
+  /** Reverb on one layer: preset name ('room', 'studio', 'hall') or null, and wet level 0..1. */
+  setReverb(name, preset, wet, makeIr) {
+    const l = this.find(name);
+    if (!l) return;
+    if (!preset || wet <= 0) {
+      if (l.fx) { try { l.gain.disconnect(l.fx.conv); } catch { /* not connected */ } l.fx.wet.disconnect(); l.fx = null; }
+      l.reverb = null;
+      return;
+    }
+    if (!l.fx) {
+      const conv = this.ctx.createConvolver();
+      conv.normalize = false;
+      const w = this.ctx.createGain();
+      l.gain.connect(conv).connect(w).connect(this.ctx.destination);
+      l.fx = { conv, wet: w, preset: null };
+    }
+    if (l.fx.preset !== preset) { l.fx.conv.buffer = makeIr(preset, this.ctx.sampleRate); l.fx.preset = preset; }
+    l.fx.wet.gain.setTargetAtTime(wet, this.ctx.currentTime, 0.02);
+    l.reverb = { preset, wet };
+  }
+
   removeLayer(name) {
     const l = this.find(name);
     if (!l) return;
     const at = this.playing ? this.position() : null;
     if (at !== null) this.halt();
     l.gain.disconnect();
+    l.fx?.wet.disconnect();
     this.layers = this.layers.filter((x) => x !== l);
     if (this.solo === name) this.solo = null;
     this.applyGains();

@@ -239,6 +239,18 @@
         <ol class="rec-takes" id="recTakes"></ol>
       </div>
 
+      <div class="rec-block rec-rule" id="recFxBlock" hidden>
+        <span class="rec-label" id="recFxLabel">Reverb</span>
+        <div class="seg" role="radiogroup" aria-labelledby="recFxLabel">
+          <label><input type="radio" name="recFx" value="" checked><span>Off</span></label>
+          <label><input type="radio" name="recFx" value="room"><span>Room</span></label>
+          <label><input type="radio" name="recFx" value="studio"><span>Studio</span></label>
+          <label><input type="radio" name="recFx" value="hall"><span>Hall</span></label>
+        </div>
+        <label class="rec-amount"><span>Amount</span><input id="recFxAmount" type="range" min="0" max="100" value="35" aria-label="Reverb amount"><output id="recFxOut">35%</output></label>
+        <p class="fine">Makes your voice sound like it’s in a room, studio or hall. It’s in the downloads too; your takes themselves stay dry.</p>
+      </div>
+
       <div class="rec-block rec-rule">
         <div class="rec-row">
           <span class="rec-label">Voice timing</span>

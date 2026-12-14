@@ -340,3 +340,7 @@ main { flex: 1; padding-bottom: 24px; }
 }
 .seg span { white-space: nowrap; font-size: 13px; padding: 0 8px; }
 .rec-take-use:disabled { opacity: 1; }
+.rec-amount { display: flex; align-items: center; gap: 10px; font-size: 14px; }
+.rec-amount input { flex: 1; accent-color: #D7263D; min-width: 0; }
+.rec-amount output { width: 44px; text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); }
+.rec-amount.off { opacity: .45; }

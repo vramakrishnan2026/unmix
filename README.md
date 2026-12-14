@@ -143,6 +143,10 @@ a time on the same clock the song plays on, and takes are saved in IndexedDB
   plus mic in). It starts from what the browser reports, "Measure delay" plays
   clicks out loud and times them through the mic, and the number can be nudged
   or typed. It's kept per device and applies to all takes at once.
+- **Reverb** (Off, Room, Studio, Hall, plus an amount) is added live with a
+  ConvolverNode on the voice layer, from an impulse response made on the device
+  (`makeReverb` in `web/audio.js`). Takes stay dry; the downloads include it.
+  The choice is kept per song in localStorage.
 - Downloads: the normal mix (named "… with my voice" when the voice is on) and
   "My voice only".
 - The "i" notes have a Listen button. `/api/voice?clip=modes|timing` speaks the
