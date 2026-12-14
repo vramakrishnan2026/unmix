@@ -125,6 +125,32 @@ back. Saved with the song as `{ lines, ai, source: 'ai' | 'pasted' | 'edited' }`
 Cost: whisper-large-v3-turbo is about 47 neurons per audio minute; the free
 allocation is 10,000 neurons a day (roughly 200 minutes of singing).
 
+## Recording your voice
+
+The Record panel records from a microphone onto a seventh layer, "Your voice".
+It all happens on the device: the mic is captured by a small AudioWorklet in
+the player's own AudioContext (`web/recorder.js`), so each recorded sample has
+a time on the same clock the song plays on, and takes are saved in IndexedDB
+(`unmix-takes`, `web/takes.js`) next to the song. Nothing is uploaded.
+
+- **From playhead** records from where the song is until Stop.
+- **Punch in** plays a lead-in (1, 3 or 5 s, with optional clicks), records
+  only the section dragged on the waveform, and stops by itself.
+- **Loop takes** loops the section and keeps each full pass as a new take.
+- Takes stack: the one most recently recorded or picked with "Use this" wins
+  where takes overlap, with a 12 ms crossfade at its edges.
+- **Voice timing** moves every take earlier by the device's delay (speaker out
+  plus mic in). It starts from what the browser reports, "Measure delay" plays
+  clicks out loud and times them through the mic, and the number can be nudged
+  or typed. It's kept per device and applies to all takes at once.
+- Downloads: the normal mix (named "… with my voice" when the voice is on) and
+  "My voice only".
+- The "i" notes have a Listen button. `/api/voice?clip=modes|timing` speaks the
+  fixed note text with Deepgram Aura-2 on Workers AI (voice "thalia"); browsers
+  keep the clip for a year, and the page falls back to the device's own speech
+  if it can't be fetched. Change the text in `src/worker.js` and bump `v=` in
+  `web/record-ui.js` together.
+
 ## Stats page (/admin)
 
 The app sends small anonymous reports to `POST /api/event` (src/stats.js):

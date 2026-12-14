@@ -48,17 +48,20 @@ export class Player {
     const elapsed = Math.max(0, this.ctx.currentTime - this.startedAt);
     if (this.looping) {
       const { a, b } = this.loop;
-      return a + ((this.offset - a + elapsed) % (b - a));
+      const into = this.offset - a + elapsed;
+      if (into < 0) return this.offset + elapsed; // still in the lead-in before the loop
+      return a + (into % (b - a));
     }
     return Math.min(this.duration, this.offset + elapsed);
   }
 
-  play() {
+  /** Start playing. `leadIn` lets a loop start a little before its A point (for recording). */
+  play({ leadIn = false } = {}) {
     if (!this.layers.length || this.playing) return;
     if (this.ctx.state === 'suspended') this.ctx.resume();
     if (this.looping) {
       const { a, b } = this.loop;
-      if (this.offset < a || this.offset >= b) this.offset = a;
+      if ((this.offset < a && !leadIn) || this.offset >= b) this.offset = a;
     } else if (this.offset >= this.duration - 0.01) {
       this.offset = 0;
     }
@@ -77,6 +80,7 @@ export class Player {
     this.startedAt = when;
     this.playing = true;
     this.onChange();
+    return when;
   }
 
   halt() {
@@ -126,6 +130,34 @@ export class Player {
     if (!this.loop) return;
     this.loopOn = !this.loopOn;
     this.restart();
+  }
+
+  /** Add a layer, or give an existing one new audio (keeps its volume, mute and solo). */
+  setLayer(name, buffer) {
+    const at = this.playing ? this.position() : null;
+    if (at !== null) this.halt();
+    let l = this.find(name);
+    if (!l) {
+      const gain = this.ctx.createGain();
+      gain.connect(this.ctx.destination);
+      l = { name, buffer, gain, vol: 1, lifted: false, source: null };
+      this.layers.push(l);
+    }
+    l.buffer = buffer;
+    this.applyGains();
+    if (at !== null) { this.offset = at; this.play({ leadIn: true }); } else this.onChange();
+  }
+
+  removeLayer(name) {
+    const l = this.find(name);
+    if (!l) return;
+    const at = this.playing ? this.position() : null;
+    if (at !== null) this.halt();
+    l.gain.disconnect();
+    this.layers = this.layers.filter((x) => x !== l);
+    if (this.solo === name) this.solo = null;
+    this.applyGains();
+    if (at !== null) { this.offset = at; this.play({ leadIn: true }); } else this.onChange();
   }
 
   setLifted(name, lifted) { this.find(name).lifted = lifted; this.applyGains(); this.onChange(); }

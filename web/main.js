@@ -5,6 +5,7 @@ import { fetchLyrics, lrcFile, needsEnglishLetters, toEnglishLetters, parsePaste
 import { suggestChords, tidyChordName, chordSheet, chordLabel, CHORD_STYLES, NO_CHORD } from './chords.js';
 import { decodeFile, toAudioBuffer, computePeaks, renderMixToWav, SAMPLE_RATE } from './audio.js';
 import { Player } from './player.js';
+import { setupRecording, recBusy, stopRecording, songOpened, songDeleted, voiceRowInfo } from './record-ui.js';
 import { track, reportStorage } from './telemetry.js';
 
 // One ink per layer, in the order they're shown.
@@ -16,8 +17,11 @@ const INKS = [
   { name: 'piano', label: 'Piano', c: '#FF6C2F', tint: '#FCE9DF' },
   { name: 'other', label: 'Other', c: '#E8C400', tint: '#F7F1CF' },
 ];
+// Your recorded voice, shown as a seventh layer once there's a take.
+export const VOICE = { name: 'voice', label: 'Your voice', c: '#D7263D', tint: '#FBE3E6' };
+const inkOf = (name) => (name === VOICE.name ? VOICE : INKS.find((k) => k.name === name));
 const QUICK_SECONDS = 30;
-const OVERVIEW_OFFSETS = [[0, 0], [3, 2], [-3, -2], [4, -3], [-2, 3], [2, 4]];
+const OVERVIEW_OFFSETS = [[0, 0], [3, 2], [-3, -2], [4, -3], [-2, 3], [2, 4], [1, -4]];
 
 const $ = (id) => document.getElementById(id);
 const views = { pick: $('viewPick'), split: $('viewSplit'), mix: $('viewMix') };
@@ -76,6 +80,7 @@ fileInput.addEventListener('change', () => {
 
 /** Read a song (getFile returns a File/Blob), then split it at standard quality. */
 async function loadSong(getFile, name, credit) {
+  stopRecording();
   player?.pause();
   chordAbort?.abort();
   chordAbort = null;
@@ -103,7 +108,7 @@ cancelBtn.addEventListener('click', () => {
   if (abort) abort.abort();
   else show(current?.done ? 'mix' : 'pick');
 });
-newSongBtn.addEventListener('click', () => { player?.pause(); abort?.abort(); refreshLibrary(); show('pick'); });
+newSongBtn.addEventListener('click', () => { stopRecording(); player?.pause(); abort?.abort(); refreshLibrary(); show('pick'); });
 
 const TITLES = {
   standard: (n) => `Splitting ${n}`,
@@ -361,6 +366,7 @@ async function refreshLibrary() {
     li.querySelector('.lib-go').onclick = openIt;
     li.querySelector('.lib-del').onclick = async () => {
       await deleteSong(s.id);
+      songDeleted(s.id);
       if (current?.id === s.id) current.created = undefined;
       refreshLibrary();
     };
@@ -502,6 +508,7 @@ function openMixer(stems) {
   const peaks = Object.fromEntries(layers.map((l) => [l.name, computePeaks(l.buffer)]));
   globalPeak = Math.max(0.05, ...Object.values(peaks).map((p) => Math.max(...p)));
 
+  stopRecording();
   buildRows(layers, peaks);
   player.load(layers);
   songName.textContent = current.name;
@@ -512,6 +519,7 @@ function openMixer(stems) {
   showCredit();
   openChords();
   openLyrics();
+  songOpened(current.id);
 }
 
 function showCredit() {
@@ -525,10 +533,24 @@ function showCredit() {
 
 function buildRows(layers, peaks) {
   layersEl.textContent = '';
-  rows = layers.map((l) => {
-    const ink = INKS.find((k) => k.name === l.name);
+  rows = layers.map((l) => buildRow(l.name, peaks[l.name]));
+}
+
+/** Add the "Your voice" row, or give it new peaks. Removes it when peaks is null. */
+export function setVoiceRow(peaks) {
+  const i = rows.findIndex((r) => r.ink.name === VOICE.name);
+  if (!peaks) { if (i >= 0) { rows[i].el.remove(); rows.splice(i, 1); } return; }
+  if (i >= 0) rows[i].peaks = peaks;
+  else rows.push(buildRow(VOICE.name, peaks));
+  drawAll();
+}
+
+function buildRow(name, rowPeaks) {
+  {
+    const l = { name };
+    const ink = inkOf(name);
     const el = document.createElement('div');
-    el.className = 'layer';
+    el.className = name === VOICE.name ? 'layer voice' : 'layer';
     el.style.setProperty('--c', ink.c);
     el.style.setProperty('--tint', ink.tint);
     el.innerHTML = `
@@ -541,7 +563,7 @@ function buildRows(layers, peaks) {
       </div>`;
     layersEl.append(el);
     const row = {
-      ink, el, peaks: peaks[l.name],
+      ink, el, peaks: rowPeaks,
       lane: el.querySelector('.lane'),
       canvas: el.querySelector('.lane canvas'),
       nameBtn: el.querySelector('.layer-name'),
@@ -560,7 +582,7 @@ function buildRows(layers, peaks) {
     row.vol.oninput = () => { row.out.value = `${row.vol.value}%`; player.setVolume(l.name, row.vol.value / 100); };
     attachScrub(row.lane);
     return row;
-  });
+  }
 }
 
 // Waveform drawing (canvas sized to its box, sharp on high-DPI screens).
@@ -594,7 +616,7 @@ function drawAll() {
     ctx.globalCompositeOperation = 'multiply';
     ctx.globalAlpha = 0.9;
     rows.forEach((r, i) => {
-      if (player.audible(player.find(r.ink.name))) {
+      if (player.find(r.ink.name) && player.audible(player.find(r.ink.name))) {
         drawBars(ctx, r.peaks, r.ink.c, w, h, dpr, OVERVIEW_OFFSETS[i][0], OVERVIEW_OFFSETS[i][1]);
       }
     });
@@ -618,7 +640,7 @@ function attachScrub(el) {
     return Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * player.duration;
   };
   el.addEventListener('pointerdown', (e) => {
-    if (!player?.duration) return;
+    if (!player?.duration || recBusy()) return;
     try { el.setPointerCapture(e.pointerId); } catch { /* not a real pointer */ }
     start = { x: e.clientX, t: timeAt(e), dragging: false };
   });
@@ -675,10 +697,11 @@ function updateMixer() {
   playBtn.setAttribute('aria-label', player.playing ? 'Pause' : 'Play');
 
   const playing = player.layers.filter((l) => player.audible(l));
-  const out = player.layers.filter((l) => l.lifted).map((l) => INKS.find((k) => k.name === l.name).label.toLowerCase());
+  const out = player.layers.filter((l) => l.lifted && l.name !== VOICE.name).map((l) => inkOf(l.name).label.toLowerCase());
   let text = `${playing.length} of ${player.layers.length} layers playing`;
   if (out.length) text += `, ${out.join(' and ')} lifted out`;
-  if (player.solo) text = `Only ${INKS.find((k) => k.name === player.solo).label.toLowerCase()} playing (solo)`;
+  if (player.find(VOICE.name)?.lifted) text += ', your voice muted';
+  if (player.solo) text = `Only ${inkOf(player.solo).label.toLowerCase()} playing (solo)`;
   summary.textContent = text;
 
   const loopText = player.loop ? `${fmt(player.loop.a)} – ${fmt(player.loop.b)}` : '';
@@ -691,17 +714,20 @@ function updateMixer() {
 
   for (const r of rows) {
     const l = player.find(r.ink.name);
+    if (!l) continue;
+    const words = r.ink.name === VOICE.name ? (l.lifted ? 'Unmute' : 'Mute') : (l.lifted ? 'Put back' : 'Lift out');
     r.el.classList.toggle('lifted', l.lifted);
     r.lane.classList.toggle('silent', !player.audible(l));
-    r.liftBtn.textContent = l.lifted ? 'Put back' : 'Lift out';
+    r.liftBtn.textContent = words;
     r.liftBtn.setAttribute('aria-pressed', String(l.lifted));
-    r.liftBtn.setAttribute('aria-label', `${l.lifted ? 'Put back' : 'Lift out'} ${r.ink.label}`);
+    r.liftBtn.setAttribute('aria-label', `${words} ${r.ink.label}`);
     r.soloBtn.setAttribute('aria-pressed', String(player.solo === l.name));
   }
   drawAll();
   chordIdx = -2; // loop or position may have changed
   updateOverlays();
   if (player.playing) tick();
+  voiceRowInfo();
 }
 
 let raf = 0;
@@ -711,7 +737,7 @@ function tick() {
   if (player?.playing) raf = requestAnimationFrame(tick);
 }
 
-playBtn.addEventListener('click', () => player?.toggle());
+playBtn.addEventListener('click', () => (recBusy() ? stopRecording() : player?.toggle()));
 loopBtn.addEventListener('click', () => player?.toggleLoop());
 loopClear.addEventListener('click', () => player?.clearLoop());
 document.addEventListener('keydown', (e) => {
@@ -719,25 +745,32 @@ document.addEventListener('keydown', (e) => {
   if (e.code !== 'Space' || views.mix.hidden) return;
   if (e.target.closest('input, button, select, textarea, label')) return;
   e.preventDefault();
-  player?.toggle();
+  if (recBusy()) stopRecording(); else player?.toggle();
 });
 
 // Download what you hear now (lifted-out layers left out) as a WAV file.
-for (const btn of downloadBtns) {
-  btn.addEventListener('click', async () => {
+for (const btn of downloadBtns) btn.addEventListener('click', () => downloadMix(btn));
+
+/** Download what you hear now. Exported so the Record panel's button can use it too. */
+export async function downloadMix(btn) {
+  {
     if (!player) return;
     const label = btn.textContent;
-    downloadBtns.forEach((b) => { b.disabled = true; });
+    const all = [...downloadBtns, btn];
+    all.forEach((b) => { b.disabled = true; });
     btn.textContent = 'Preparing…';
     try {
       const tracks = player.layers.filter((l) => player.audible(l)).map((l) => ({ buffer: l.buffer, gain: l.vol }));
       if (!tracks.length) throw new Error('Every layer is lifted out, so there is nothing to save. Put at least one back.');
       const chords = viewChords();
       const blob = await renderMixToWav(tracks, player.layers[0].buffer.length, chords.map((c) => ({ t: c.t, label: c.name })));
-      const out = player.layers.filter((l) => l.lifted).map((l) => l.name);
-      track('download', { chords: chords.length > 0, chordStyle, lifted: out.join(','), solo: player.solo || '', quality: current.quality });
+      const out = player.layers.filter((l) => l.lifted && l.name !== VOICE.name).map((l) => l.name);
+      const voice = player.find(VOICE.name);
+      const withVoice = !!voice && player.audible(voice);
+      track('download', { chords: chords.length > 0, chordStyle, lifted: out.join(','), solo: player.solo || '', quality: current.quality, voice: withVoice });
       // A soloed layer is all that's in the file, so name it: "Song – guitar only.wav".
-      const what = player.solo ? `${player.solo} only` : out.length ? `without ${out.join(' and ')}` : 'mix';
+      let what = player.solo ? `${inkOf(player.solo).label.toLowerCase()} only` : out.length ? `without ${out.join(' and ')}` : 'mix';
+      if (withVoice && !player.solo) what += ' with my voice';
       saveBlob(blob, `${current.name} – ${what}.wav`);
       if (chords.length) {
         setTimeout(downloadSheet, 400);
@@ -747,12 +780,12 @@ for (const btn of downloadBtns) {
       statsEl.textContent = err?.message || String(err);
     } finally {
       btn.textContent = label;
-      downloadBtns.forEach((b) => { b.disabled = false; });
+      all.forEach((b) => { b.disabled = false; });
     }
-  });
+  }
 }
 
-function saveBlob(blob, filename) {
+export function saveBlob(blob, filename) {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = filename;
@@ -1412,3 +1445,5 @@ function fmtLeft(sec) {
   sec = Math.max(1, Math.round(sec));
   return sec < 90 ? `${sec} second${sec === 1 ? '' : 's'}` : `${Math.round(sec / 60)} minutes`;
 }
+
+setupRecording({ getPlayer: () => player, getSong: () => current, drawAll, setVoiceRow, downloadMix, saveBlob, statsEl });

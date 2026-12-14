@@ -101,6 +101,7 @@ export default {
       : p === '/api/event' ? 'event'
       : p === '/api/lyrics' ? 'lyrics'
       : p === '/api/romanize' ? 'romanize'
+      : p === '/api/voice' ? 'voice'
       : p.startsWith('/admin') ? 'admin' : 'other';
     const sent = /^(hf|jamendo:audio)/.test(name) ? Number(res.headers.get('content-length')) || 0 : 0;
     ctx.waitUntil(countRequest(env, name.slice(0, 60), sent));
@@ -121,6 +122,10 @@ async function route(request, env, ctx, url) {
     if (url.pathname === '/api/romanize') {
       if (request.method !== 'POST') return new Response('Method not allowed', { status: 405 });
       return romanize(request, env, url);
+    }
+    if (url.pathname === '/api/voice') {
+      if (request.method !== 'GET' && request.method !== 'HEAD') return new Response('Method not allowed', { status: 405 });
+      return voiceClip(env, url);
     }
     if (url.pathname === '/admin' || url.pathname.startsWith('/admin/')) return admin(request, env, url);
 
@@ -256,4 +261,30 @@ export function parseLines(response, n) {
   }
   if (!Array.isArray(arr) || arr.length !== n || arr.some((x) => typeof x !== 'string')) return null;
   return arr.map((x) => x.replace(/\s+/g, ' ').trim());
+}
+
+// Spoken help for the Record panel (the Listen buttons). Fixed text only: the
+// page names a clip, never sends its own words. Made by Deepgram Aura-2 on
+// Workers AI in one natural female voice, so it sounds the same on every
+// device. Browsers keep the clip for a year (the page asks for ?v=N, so a
+// wording change just bumps N). Nothing about the person is sent or kept.
+const VOICE_MODEL = '@cf/deepgram/aura-2-en';
+const VOICE_SPEAKER = 'thalia';
+const VOICE_CLIPS = {
+  modes: 'There are three ways to record. From playhead starts recording from wherever the song is right now, and keeps going until you press Stop. It’s good for a quick run-through, or a whole song in one go. Punch in is for fixing one bit. Drag across a section, like a line you fluffed. It plays a few seconds before it, so you hear the lead-in, records only inside your section, then blends the new take in smoothly. Loop takes plays your section over and over, and records a new take each time round. Pick the best one afterwards.',
+  timing: 'Voice timing. Your voice reaches the recording a little after the music, because the mic and the device need a moment to handle sound. This number moves your voice earlier, so it sits on the beat. Press Measure delay once on each device, with the speakers on. If it still sounds late or early, nudge it by ten milliseconds, or type a number. Bluetooth headphones usually need a hundred and fifty milliseconds or more.',
+};
+
+async function voiceClip(env, url) {
+  const text = VOICE_CLIPS[url.searchParams.get('clip')];
+  if (!text) return new Response('Not found', { status: 404 });
+  if (!env.AI) return new Response('Voice isn’t switched on for this site.', { status: 503 });
+  try {
+    const audio = await env.AI.run(VOICE_MODEL, { text, speaker: VOICE_SPEAKER, encoding: 'mp3' });
+    return new Response(audio, {
+      headers: { 'content-type': 'audio/mpeg', 'cache-control': 'public, max-age=31536000, immutable' },
+    });
+  } catch (err) {
+    return new Response(`Voice failed: ${err?.message || err}`, { status: 502, headers: { 'cache-control': 'no-store' } });
+  }
 }

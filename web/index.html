@@ -178,7 +178,93 @@
       </div>
     </section>
 
+    <div class="mix-grid">
     <div id="layers" class="layers"></div>
+
+    <section id="rec" class="rec" aria-labelledby="recTitle">
+      <div class="rec-head">
+        <h2 id="recTitle">Record</h2>
+        <span class="fine">Stays on this device</span>
+      </div>
+      <p class="fine" id="recNoMic" hidden>This browser can’t record from a microphone. Try Chrome, Edge, Firefox or Safari.</p>
+      <div class="rec-block" id="recMicBlock">
+        <div class="rec-row">
+          <label class="rec-label" for="recMic">Microphone</label>
+          <button id="recMicOn" class="btn btn-outline btn-sm">Turn on the mic</button>
+        </div>
+        <select id="recMic" class="rec-select" hidden></select>
+        <div class="rec-meter-row" id="recMeterRow" hidden>
+          <div class="rec-meter" id="recMeter" role="meter" aria-label="Microphone level" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
+          <span class="fine rec-db" id="recDb">–</span>
+        </div>
+        <p class="fine">Wear headphones, so the mic records only you. Keep the bar out of the red.</p>
+      </div>
+
+      <div class="rec-block">
+        <div class="rec-row">
+          <span class="rec-label" id="recModeLabel">What to record</span>
+          <button class="info-i" id="recModeInfo" aria-expanded="false" aria-controls="recModeNote" aria-label="What do these mean?"><span>i</span></button>
+        </div>
+        <div class="info-note" id="recModeNote" hidden>
+          <button class="info-listen" data-clip="modes"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6h3l4-3v10l-4-3H2z" fill="currentColor"/><path d="M11.5 5.5a3.5 3.5 0 010 5M13 3.5a6 6 0 010 9" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round"/></svg><span>Listen</span></button>
+          <p><b>From playhead.</b> Starts recording from wherever the song is right now and keeps going until you press Stop. Good for a quick run-through or a whole song in one go.</p>
+          <p><b>Punch in.</b> For fixing one bit. Drag across a section, like a line you fluffed. It plays a few seconds before it so you hear the lead-in, records only inside your section, then blends the new take in smoothly.</p>
+          <p><b>Loop takes.</b> Plays your section over and over and records a new take each time round. Pick the best one afterwards.</p>
+        </div>
+        <div class="seg" role="radiogroup" aria-labelledby="recModeLabel">
+          <label><input type="radio" name="recMode" value="play" checked><span>From playhead</span></label>
+          <label><input type="radio" name="recMode" value="punch"><span>Punch in</span></label>
+          <label><input type="radio" name="recMode" value="loop"><span>Loop takes</span></label>
+        </div>
+        <p class="fine" id="recModeHint"></p>
+        <div class="rec-row rec-lead" role="group" aria-label="Lead-in">
+          <span class="rec-label">Lead-in</span>
+          <div class="seg seg-sm" role="radiogroup" aria-label="Lead-in seconds">
+            <label><input type="radio" name="recLead" value="1"><span>1 s</span></label>
+            <label><input type="radio" name="recLead" value="3" checked><span>3 s</span></label>
+            <label><input type="radio" name="recLead" value="5"><span>5 s</span></label>
+          </div>
+          <label class="rec-check"><input type="checkbox" id="recClick" checked> Click count-in</label>
+        </div>
+      </div>
+
+      <div class="rec-go">
+        <button id="recBtn" class="btn rec-btn"><span class="rec-dot" aria-hidden="true"></span><span id="recBtnLabel">Record</span></button>
+        <span class="rec-count" id="recCount" aria-live="assertive"></span>
+      </div>
+      <p class="fine" id="recStatus" aria-live="polite"></p>
+
+      <div class="rec-block" id="recTakesBlock" hidden>
+        <span class="rec-label" id="recTakesTitle">Takes</span>
+        <ol class="rec-takes" id="recTakes"></ol>
+      </div>
+
+      <div class="rec-block rec-rule">
+        <div class="rec-row">
+          <span class="rec-label">Voice timing</span>
+          <button class="info-i" id="recTimeInfo" aria-expanded="false" aria-controls="recTimeNote" aria-label="What is voice timing?"><span>i</span></button>
+        </div>
+        <div class="info-note" id="recTimeNote" hidden>
+          <button class="info-listen" data-clip="timing"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6h3l4-3v10l-4-3H2z" fill="currentColor"/><path d="M11.5 5.5a3.5 3.5 0 010 5M13 3.5a6 6 0 010 9" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round"/></svg><span>Listen</span></button>
+          <p>Your voice reaches the recording a little after the music, because the mic and the device need a moment to handle sound. This number moves your voice earlier so it sits on the beat.</p>
+          <p>Press <b>Measure delay</b> once on each device, with the speakers on. If it still sounds late or early, nudge it by 10 ms or type a number. Bluetooth headphones usually need 150 ms or more.</p>
+        </div>
+        <div class="rec-row rec-delay">
+          <button id="recDelayDown" class="btn btn-outline btn-sm" aria-label="10 milliseconds less">−10 ms</button>
+          <label class="rec-ms"><input id="recDelay" type="number" min="0" max="1000" step="1" inputmode="numeric" aria-label="Voice delay in milliseconds"> ms</label>
+          <button id="recDelayUp" class="btn btn-outline btn-sm" aria-label="10 milliseconds more">+10 ms</button>
+          <button id="recMeasure" class="btn btn-outline btn-sm">Measure delay</button>
+        </div>
+      </div>
+
+      <div class="rec-block rec-rule" id="recDownloads" hidden>
+        <div class="ch-actions">
+          <button id="recMixDl" class="btn btn-primary btn-sm">Download mix with my voice</button>
+          <button id="recVoiceDl" class="btn btn-outline btn-sm">My voice only</button>
+        </div>
+      </div>
+    </section>
+    </div>
 
     <section class="quality" aria-labelledby="qTitle">
       <div class="q-head">
@@ -208,7 +294,7 @@
 
     <footer class="mix-foot">
       <button id="downloadMobile" class="btn btn-outline btn-wide mobile-only">Download backing track</button>
-      <p class="fine" id="hint">Drag across the waveform to set a loop; double-tap it or press Esc to clear the loop. Tap a layer’s name for its volume. The download includes the chords as markers, plus a chord sheet.</p>
+      <p class="fine" id="hint">Drag across the waveform to set a loop; double-tap it or press Esc to clear the loop. Tap a layer’s name for its volume. Drag across a section first to punch in or loop takes. The download includes the chords as markers, plus a chord sheet.</p>
       <p class="fine" id="credit" hidden></p>
       <p class="fine" id="stats"></p>
       <p class="fine" id="savedNote" hidden>Saved to Your songs on this device.</p>

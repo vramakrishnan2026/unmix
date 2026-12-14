@@ -28,7 +28,7 @@ export function toAudioBuffer(interleaved) {
 
 /** Peak level per bucket (0..1), from both channels. */
 export function computePeaks(buffer, buckets = 1600) {
-  const L = buffer.getChannelData(0), R = buffer.getChannelData(1);
+  const L = buffer.getChannelData(0), R = buffer.numberOfChannels > 1 ? buffer.getChannelData(1) : L;
   const per = Math.max(1, Math.floor(L.length / buckets));
   const peaks = new Float32Array(buckets);
   for (let b = 0; b < buckets; b++) {
