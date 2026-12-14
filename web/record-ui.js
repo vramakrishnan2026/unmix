@@ -42,7 +42,9 @@ export function setupRecording(deps) {
     if (saved !== null && saved !== '') { delayMs = Math.max(0, Math.min(1000, Number(saved) || 0)); delayChosen = true; }
   } catch { /* storage off */ }
 
-  el.recMicOn.addEventListener('click', () => turnOnMic());
+  el.recMicOn.addEventListener('click', () => (mic?.open ? turnOffMic() : turnOnMic()));
+  // Don't keep the mic open while nobody is looking at Unmix.
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && !rec) turnOffMic(); });
   el.recMic.addEventListener('change', () => turnOnMic(el.recMic.value));
   navigator.mediaDevices?.addEventListener?.('devicechange', () => { if (mic?.open) fillMicList(); });
 
@@ -134,9 +136,7 @@ async function turnOnMic(deviceId) {
   el.recMicOn.disabled = true;
   try {
     await mic.start(deviceId ?? mic.deviceId);
-    el.recMicOn.hidden = true;
-    el.recMic.hidden = false;
-    el.recMeterRow.hidden = false;
+    showMicState();
     await fillMicList();
     if (!delayChosen) estimateDelay();
     status('');
@@ -147,11 +147,27 @@ async function turnOnMic(deviceId) {
       ? 'The mic is blocked for this site. Allow the microphone in the browser’s site settings (the icon next to the address), then try again.'
       : err?.name === 'NotFoundError' ? 'No microphone was found. Plug one in or pair a headset, then try again.'
         : `The mic couldn’t start: ${err?.message || err}`);
-    el.recMicOn.hidden = false;
+    showMicState();
     return false;
   } finally {
     el.recMicOn.disabled = false;
   }
+}
+
+function turnOffMic() {
+  if (!mic?.open || rec) return;
+  mic.stop();
+  showMicState();
+  status('');
+}
+
+function showMicState() {
+  const on = !!mic?.open;
+  el.recMicOn.textContent = on ? 'Turn off the mic' : 'Turn on the mic';
+  el.recMicOn.setAttribute('aria-pressed', String(on));
+  el.recMic.hidden = !on;
+  el.recMeterRow.hidden = !on;
+  if (!on) showLevel(0);
 }
 
 async function fillMicList() {
@@ -267,6 +283,7 @@ async function startRecording() {
   if (m === 'punch') rec.timer = setTimeout(stopRecording, (startAt + (b - a) + rec.delay + 0.35 - player.ctx.currentTime) * 1000);
 
   el.recBtn.classList.add('is-recording');
+  el.recMicOn.disabled = true;
   showHint();
   status(m === 'loop' ? 'Recording. Each time round is a new take.' : 'Recording…');
   const countdown = () => {
@@ -294,6 +311,7 @@ export async function stopRecording() {
   cancelAnimationFrame(r.raf);
   el.recCount.textContent = '';
   el.recBtn.classList.remove('is-recording');
+  el.recMicOn.disabled = false;
   const player = app.getPlayer();
   const captured = mic?.endCapture();
   player?.pause();
@@ -343,6 +361,7 @@ export async function stopRecording() {
 
 export async function songOpened(id) {
   songId = id;
+  turnOffMic();
   takes = [];
   try { takes = await loadTakes(id); } catch (err) { console.warn('Could not read takes:', err); }
   if (songId !== id) return;
