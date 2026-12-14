@@ -18,6 +18,14 @@
   "ai": {
     "binding": "AI"
   },
+  // Stats (POST /api/event and /admin) go into this D1 database.
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "unmix-stats",
+      "database_id": "a3e14df4-f205-4268-b24f-2021ea0f46e9"
+    }
+  ],
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS"
