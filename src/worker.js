@@ -11,6 +11,8 @@ const OURS = 'https://huggingface.co/UnMix2026/unmix-model/resolve/main';
 const FILES = {
   'htdemucs_6s_fp16.onnx': [`${OURS}/htdemucs_6s_fp16.onnx`],
   'bs_roformer_sw_fp16.onnx': [`${OURS}/bs_roformer_sw_fp16.onnx`, `${UNBLEND}/bs_roformer_sw_fp16.onnx`],
+  // Voice pitch for "Play the tune": FCPE (CNChTu, MIT), ONNX export by Scicom.
+  'fcpe.onnx': ['https://huggingface.co/Scicom-intl/fcpe-onnx/resolve/main/fcpe.onnx'],
 };
 
 // Jamendo: free Creative Commons music. Only tracks Jamendo lets apps offer

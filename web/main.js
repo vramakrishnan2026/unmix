@@ -8,6 +8,7 @@ import { Player } from './player.js';
 import { setupAbout } from './about.js';
 import { chordKeys, makeKeyboard, NOTE_NAMES } from './piano.js';
 import { suggestMelody, noteAt } from './melody.js';
+import { suggestMelodyFcpe } from './pitch.js';
 import { INSTRUMENTS, parseChord, chordShape, notePlace, chordBoxSVG, neckSVG, noteName } from './guitar.js';
 import { setupRecording, recBusy, stopRecording, songOpened, songDeleted, voiceRowInfo } from './record-ui.js';
 import { track, reportStorage } from './telemetry.js';
@@ -965,7 +966,7 @@ const tuneSw = $('tuneSw'), tuneBar = $('tuneBar'), tuneFind = $('tuneFind'), tu
 const tuneHear = $('tuneHear'), tuneHearRow = $('tuneHearRow'), tuneFix = $('tuneFix'), tuneFixText = $('tuneFixText');
 const keyboard = makeKeyboard(pianoHost);
 const noteLabel = (m) => NOTE_NAMES[m % 12] + (Math.floor(m / 12) - 1);
-let pianoOn = true, tuneOn = false, tuneAbort = null, lastNote = -2, fixing = -1, instrument = 'piano';
+let pianoOn = true, tuneOn = false, tuneAbort = null, tuneError = '', lastNote = -2, fixing = -1, instrument = 'piano';
 const guideInst = $('guideInst'), fretGuide = $('fretGuide');
 try { instrument = INSTRUMENTS[localStorage.getItem('unmix-instrument')] ? localStorage.getItem('unmix-instrument') : 'piano'; } catch { /* storage off */ }
 guideInst.value = instrument;
@@ -1023,7 +1024,7 @@ function showPiano(i) {
   tuneHearRow.hidden = !notes;
   $('pianoNextLabel').textContent = tuneOn && notes ? 'Next note' : 'Next chord';
   if (tuneOn && notes) { lastNote = -2; tuneTick(player?.position() ?? 0, true); return; }
-  if (tuneOn && !notes && !tuneAbort) tuneStatus.textContent = player?.find('vocals') ? 'Unmix can read the tune from the singing.' : 'This song has no vocals layer to read the tune from.';
+  if (tuneOn && !notes && !tuneAbort) tuneStatus.textContent = tuneError || (player?.find('vocals') ? 'Unmix can read the tune from the singing.' : 'This song has no vocals layer to read the tune from.');
   keyboard.fall(null);
   tuneFix.hidden = true;
   const easy = chordStyle === 'easy';
@@ -1178,17 +1179,33 @@ async function findTune() {
   if (!vocals) { tuneStatus.textContent = 'This song has no vocals layer to read the tune from.'; return; }
   const song = current;
   tuneAbort = new AbortController();
+  tuneError = '';
   tuneFind.hidden = true;
-  tuneStatus.textContent = 'Listening to the singing… 0%';
+  tuneStatus.textContent = 'Getting ready…';
+  const listening = (f) => { tuneStatus.textContent = `Listening to the singing… ${Math.round(f * 100)}%`; };
   try {
-    const notes = await suggestMelody(vocals.buffer, { signal: tuneAbort.signal, onProgress: (f) => { tuneStatus.textContent = `Listening to the singing… ${Math.round(f * 100)}%`; } });
+    let notes, model = 'fcpe';
+    try {
+      // FCPE, made for voice pitch: a one-time 48 MB download.
+      notes = await suggestMelodyFcpe(vocals.buffer, {
+        signal: tuneAbort.signal, onProgress: listening,
+        onDownload: (f) => { tuneStatus.textContent = `Downloading the pitch model (48 MB, only once)… ${Math.round(f * 100)}%`; },
+      });
+    } catch (err) {
+      if (err?.name === 'AbortError') throw err;
+      // If it can't load or run here, the older note reader still gives a rough tune.
+      console.warn('FCPE failed, using Basic Pitch:', err);
+      track('melody_fail', { reason: `fcpe: ${String(err?.message || err).slice(0, 100)}` });
+      model = 'basic-pitch';
+      notes = await suggestMelody(vocals.buffer, { signal: tuneAbort.signal, onProgress: listening });
+    }
     if (song !== current) return;
-    current.melody = { notes };
+    current.melody = { notes, model };
     saveTune();
     tuneStatus.textContent = notes.length ? `Found ${notes.length} notes. Singing slides between notes, so some may be off: pause and tap a key to fix one.` : 'No clear tune found in the singing.';
-    track('melody_done', { notes: notes.length });
+    track('melody_done', { notes: notes.length, model });
   } catch (err) {
-    if (err?.name !== 'AbortError') { tuneStatus.textContent = `Couldn’t read the tune: ${err?.message || err}`; track('melody_fail', { reason: String(err?.message || err).slice(0, 120) }); }
+    if (err?.name !== 'AbortError') { tuneStatus.textContent = tuneError = `Couldn’t read the tune: ${err?.message || err}. Check the connection and try again.`; track('melody_fail', { reason: String(err?.message || err).slice(0, 120) }); }
   } finally {
     tuneAbort = null;
     chordIdx = -2;

@@ -73,10 +73,15 @@ the next chord's keys marked with rings. With Easy chords it lights only the
 root note. "Piano guide" turns it on or off (remembered per browser).
 
 **Play the tune** (the switch on the right of the guide) teaches the whole
-song: "Find the tune" runs Basic Pitch on the vocals layer (`web/melody.js`),
-keeps the strongest sung note at each moment, splits repeated notes using the
-model's onset output, drops blips under 0.11 s and moves the tune by octaves
-under the right hand (C4–B5). The right hand then lights the melody note and
+song: "Find the tune" runs FCPE (`web/pitch.js`; CNChTu/FCPE, MIT, ONNX by
+Scicom, 48 MB, fetched once through `/hf/fcpe.onnx` and cached) on the vocals
+layer at 16 kHz in 20 s pieces, giving the singer's pitch every 10 ms. That
+line becomes notes: vibrato and wobble within ±0.7 of a key stay on it, a new
+key counts once the voice settles there for 60 ms (the note starts where the
+slide began), a 40 ms silence or a loudness dip on the same key starts a new
+note, and notes under 80 ms are dropped. The tune is then moved by octaves
+under the right hand (C4–B5). If FCPE can't load or run, Basic Pitch
+(`web/melody.js`) is used instead. The right hand then lights the melody note and
 the left hand the whole chord (in the octave below middle C), with falling
 notes above the keys (a short strip on phones in portrait, taller on laptops
 and phones held sideways). "Hear the tune on piano" plays the melody with a
